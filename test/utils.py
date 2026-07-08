@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import inspect
 import os
 import sys
 from dataclasses import dataclass
@@ -50,16 +49,14 @@ def init_dist(
     os.environ["WORLD_SIZE"] = str(world_size)
 
     params = {
-        "backend": "nccl",
+        "backend": "gloo",
         "init_method": f"tcp://{master_addr}:{master_port}",
         "world_size": world_size,
         "rank": global_rank,
         "timeout": timedelta(seconds=120),
     }
-    if "device_id" in inspect.signature(dist.init_process_group).parameters:
-        params["device_id"] = torch.device(f"cuda:{local_rank}")
     dist.init_process_group(**params)
-    group = dist.new_group(list(range(world_size)))
+    group = dist.new_group(list(range(world_size)), backend="gloo")
     return global_rank, world_size, group
 
 
@@ -111,6 +108,30 @@ def parse_backend_list(value: str | None) -> list[str]:
     return backends
 
 
+def parse_pattern_list(value: str | None) -> list[str]:
+    if value is None:
+        value = "all_to_all,random"
+    aliases = {
+        "all-to-all": "all_to_all",
+        "all2all": "all_to_all",
+        "a2a": "all_to_all",
+    }
+    allowed = {"ring", "all_to_all", "random"}
+    patterns: list[str] = []
+    for item in value.split(","):
+        pattern = item.strip().lower()
+        if not pattern:
+            continue
+        pattern = aliases.get(pattern, pattern)
+        if pattern not in allowed:
+            raise ValueError(
+                f"unsupported pattern {pattern!r}; expected one of {sorted(allowed)}"
+            )
+        if pattern not in patterns:
+            patterns.append(pattern)
+    return patterns
+
+
 def backend_uses_symmetric_tmp(backend: str) -> bool:
     return backend in {
         "auto",
@@ -121,18 +142,21 @@ def backend_uses_symmetric_tmp(backend: str) -> bool:
     }
 
 
+def backend_needs_nvshmem(backend: str) -> bool:
+    return backend_uses_symmetric_tmp(backend)
+
+
+def backend_needs_nccl(backend: str) -> bool:
+    return backend == "nccl"
+
+
 NCCL_SEND_RECV_KERNEL = "ncclDevKernel_SendRecv"
-RAW_NVSHMEM_KERNEL_FILTERS = (
-    "NvshmemPutSignalKernel",
-    "NvshmemWaitSignalKernel",
-    "LocalAcceptKernel",
-)
 BACKEND_KERNEL_FILTERS = {
-    "auto": ("IntranodeTmpPostKernel", "IntranodeTmpWaitKernel"),
-    "nvshmem": ("IntranodeTmpPostKernel", "IntranodeTmpWaitKernel"),
-    "nvshmem_tmp": ("IntranodeTmpPostKernel", "IntranodeTmpWaitKernel"),
-    "intranode": ("IntranodeTmpPostKernel", "IntranodeTmpWaitKernel"),
-    "intranode_tmp": ("IntranodeTmpPostKernel", "IntranodeTmpWaitKernel"),
+    "auto": ("TmpPostKernel", "TmpWaitKernel"),
+    "nvshmem": ("TmpPostKernel", "TmpWaitKernel"),
+    "nvshmem_tmp": ("TmpPostKernel", "TmpWaitKernel"),
+    "intranode": ("TmpPostKernel", "TmpWaitKernel"),
+    "intranode_tmp": ("TmpPostKernel", "TmpWaitKernel"),
     "nccl": (NCCL_SEND_RECV_KERNEL,),
     "tent": ("tent", "mooncake"),
     "mooncake": ("tent", "mooncake"),
@@ -151,15 +175,6 @@ def kernel_filter_label(kernel_filters: tuple[str, ...]) -> str:
 
 def nbytes(tensor: torch.Tensor) -> int:
     return tensor.numel() * tensor.element_size()
-
-
-def row_nbytes(tensor: torch.Tensor) -> int:
-    assert tensor.is_contiguous()
-    return nbytes(tensor) // tensor.shape[0]
-
-
-def first_value(tensor: torch.Tensor) -> float:
-    return float(tensor[0].flatten()[0].item())
 
 
 @dataclass(frozen=True)
@@ -295,6 +310,63 @@ def assert_matches_formula(
         torch.testing.assert_close(actual, expected)
 
 
+def build_rebalance_maps(
+    *,
+    pattern: str,
+    world_size: int,
+    num_local_physical_experts: int,
+    seed: int,
+) -> tuple[list[int], list[int]]:
+    num_physical_experts = world_size * num_local_physical_experts
+    old_map = list(range(num_physical_experts))
+
+    if pattern == "ring":
+        new_map = [
+            ((dst_rank - 1) % world_size) * num_local_physical_experts + local_idx
+            for dst_rank in range(world_size)
+            for local_idx in range(num_local_physical_experts)
+        ]
+    elif pattern == "all_to_all":
+        new_map = [-1] * num_physical_experts
+        next_dst_local = [0] * world_size
+        for src_rank in range(world_size):
+            for src_local in range(num_local_physical_experts):
+                if world_size == 1:
+                    dst_rank = 0
+                else:
+                    shift = ((src_local + seed) % (world_size - 1)) + 1
+                    dst_rank = (src_rank + shift) % world_size
+                dst_local = next_dst_local[dst_rank]
+                next_dst_local[dst_rank] += 1
+                new_map[dst_rank * num_local_physical_experts + dst_local] = (
+                    src_rank * num_local_physical_experts + src_local
+                )
+        if any(logical_id < 0 for logical_id in new_map):
+            raise RuntimeError(f"invalid all_to_all map: {new_map}")
+    elif pattern == "random":
+        generator = torch.Generator(device="cpu")
+        generator.manual_seed(seed)
+        new_map = torch.randperm(
+            num_physical_experts, generator=generator, device="cpu"
+        ).tolist()
+        if num_physical_experts > 1 and new_map == old_map:
+            new_map = new_map[1:] + new_map[:1]
+    else:
+        raise ValueError(f"unsupported rebalance pattern: {pattern}")
+
+    return old_map, new_map
+
+
+def offset_map_for_layer(
+    base_map: list[int],
+    *,
+    layer_id: int,
+    num_physical_experts: int,
+) -> list[int]:
+    offset = layer_id * num_physical_experts
+    return [logical_id + offset for logical_id in base_map]
+
+
 def summarize(values: list[float]) -> tuple[float, float, float]:
     if not values:
         return 0.0, 0.0, 0.0
@@ -302,9 +374,102 @@ def summarize(values: list[float]) -> tuple[float, float, float]:
 
 
 def all_rank_max(values: list[float], group: dist.ProcessGroup) -> list[float]:
-    local = torch.tensor(values, device="cuda", dtype=torch.float64)
+    local = torch.tensor(values, device="cpu", dtype=torch.float64)
     dist.all_reduce(local, op=dist.ReduceOp.MAX, group=group)
-    return local.cpu().tolist()
+    return local.tolist()
+
+
+def _format_summary(name: str, summary: tuple[float, float, float]) -> str:
+    avg, min_value, max_value = summary
+    return (
+        f"{name}_avg={avg:.3f} "
+        f"{name}_min={min_value:.3f} "
+        f"{name}_max={max_value:.3f}"
+    )
+
+
+def _format_kernel_summaries(
+    kernel_stats: dict[str, tuple[float, float, float]],
+) -> str:
+    if not kernel_stats:
+        return "kernels=none"
+    items = []
+    for kernel_filter, summary in kernel_stats.items():
+        avg, min_value, max_value = summary
+        items.append(
+            f"{kernel_filter}:avg={avg:.3f}/min={min_value:.3f}/max={max_value:.3f}"
+        )
+    return "kernels={" + ", ".join(items) + "}"
+
+
+def _summarize_kernel_samples(
+    kernel_filters: tuple[str, ...],
+    kernel_samples: list[dict[str, float]],
+) -> dict[str, tuple[float, float, float]]:
+    return {
+        kernel_filter: summarize(
+            [sample.get(kernel_filter, 0.0) for sample in kernel_samples]
+        )
+        for kernel_filter in kernel_filters
+    }
+
+
+def _format_timing_stats(stats: dict[str, object], prefix: str) -> str:
+    parts = [
+        prefix,
+        f"backend={stats['backend']}",
+        f"pattern={stats['pattern']}",
+    ]
+    for key, name in (
+        ("e2e", "e2e"),
+        ("rebalance_event", "rebalance_event"),
+        ("accept_copy", "accept_copy"),
+    ):
+        summary = stats.get(key)
+        if summary is not None:
+            parts.append(_format_summary(name, summary))
+    parts.append(
+        _format_kernel_summaries(
+            stats.get("kernel_stats", {})  # type: ignore[arg-type]
+        )
+    )
+    return " ".join(parts)
+
+
+def _max_summary(
+    gathered_stats: list[dict[str, object]],
+    key: str,
+) -> tuple[float, float, float] | None:
+    summaries = [
+        stats[key]
+        for stats in gathered_stats
+        if stats.get(key) is not None
+    ]
+    if not summaries:
+        return None
+    return tuple(
+        max(summary[index] for summary in summaries)  # type: ignore[index]
+        for index in range(3)
+    )
+
+
+def _max_kernel_summaries(
+    gathered_stats: list[dict[str, object]],
+    kernel_filters: tuple[str, ...],
+) -> dict[str, tuple[float, float, float]]:
+    max_stats: dict[str, tuple[float, float, float]] = {}
+    for kernel_filter in kernel_filters:
+        summaries = []
+        for stats in gathered_stats:
+            kernel_stats = stats.get("kernel_stats", {})
+            if isinstance(kernel_stats, dict) and kernel_filter in kernel_stats:
+                summaries.append(kernel_stats[kernel_filter])
+        if summaries:
+            max_stats[kernel_filter] = tuple(
+                max(summary[index] for summary in summaries)
+                for index in range(3)
+            )
+    return max_stats
 
 
 def _warn_profile_once(rank: int, label: str, exc: BaseException) -> None:
@@ -330,23 +495,31 @@ def _event_name(event: object) -> str:
     return str(getattr(event, "key", getattr(event, "name", "")))
 
 
-def _extract_kernel_ms(prof: object, kernel_filters: tuple[str, ...]) -> float:
+def _extract_kernel_ms_by_filter(
+    prof: object,
+    kernel_filters: tuple[str, ...],
+) -> dict[str, float]:
     if not kernel_filters:
-        return 0.0
+        return {}
 
-    kernel_us = 0.0
+    kernel_us = {kernel_filter: 0.0 for kernel_filter in kernel_filters}
     for event in prof.key_averages():
         name = _event_name(event)
-        if any(pattern in name for pattern in kernel_filters):
-            kernel_us += _event_cuda_time_us(event)
+        for kernel_filter in kernel_filters:
+            if kernel_filter in name:
+                kernel_us[kernel_filter] += _event_cuda_time_us(event)
 
-    if kernel_us == 0.0:
+    if all(value == 0.0 for value in kernel_us.values()):
         for event in prof.events():
             name = _event_name(event)
-            if any(pattern in name for pattern in kernel_filters):
-                kernel_us += _event_cuda_time_us(event)
+            for kernel_filter in kernel_filters:
+                if kernel_filter in name:
+                    kernel_us[kernel_filter] += _event_cuda_time_us(event)
 
-    return kernel_us / 1000.0
+    return {
+        kernel_filter: value_us / 1000.0
+        for kernel_filter, value_us in kernel_us.items()
+    }
 
 
 def run_with_kernel_profile(
@@ -357,13 +530,13 @@ def run_with_kernel_profile(
     op,
 ):
     if not kernel_filters:
-        return op(), 0.0
+        return op(), {}
 
     try:
         from torch.profiler import ProfilerActivity, profile
     except Exception as exc:
         _warn_profile_once(rank, label, exc)
-        return op(), -1.0
+        return op(), {kernel_filter: -1.0 for kernel_filter in kernel_filters}
 
     result = None
     op_completed = False
@@ -382,27 +555,27 @@ def run_with_kernel_profile(
         if not op_completed:
             raise
         _warn_profile_once(rank, label, exc)
-        return result, -1.0
+        return result, {kernel_filter: -1.0 for kernel_filter in kernel_filters}
 
     try:
-        return result, _extract_kernel_ms(prof, kernel_filters)
+        return result, _extract_kernel_ms_by_filter(prof, kernel_filters)
     except Exception as exc:
         _warn_profile_once(rank, label, exc)
-        return result, -1.0
+        return result, {kernel_filter: -1.0 for kernel_filter in kernel_filters}
 
 
-def build_nccl_reference(
+def build_torch_sendrecv_reference(
     *,
     rank: int,
     group: dist.ProcessGroup,
     routed_experts_weights: list[torch.Tensor],
-    nccl_reference_weights: list[torch.Tensor] | None = None,
+    reference_weights: list[torch.Tensor] | None = None,
 ) -> tuple[list[torch.Tensor], float]:
     world_size = dist.get_world_size(group)
     incoming_rank = (rank - 1 + world_size) % world_size
     next_rank = (rank + 1) % world_size
-    if nccl_reference_weights is None:
-        nccl_reference_weights = [
+    if reference_weights is None:
+        reference_weights = [
             torch.empty_like(tensor) for tensor in routed_experts_weights
         ]
 
@@ -414,7 +587,7 @@ def build_nccl_reference(
     p2p_ops = [
         dist.P2POp(
             dist.irecv,
-            nccl_reference_weights[tensor_kind],
+            reference_weights[tensor_kind],
             incoming_rank,
             group=group,
         )
@@ -430,11 +603,6 @@ def build_nccl_reference(
     ]
     reqs = dist.batch_isend_irecv(p2p_ops)
     for req in reqs:
-        # ProcessGroupNCCL runs collectives/P2P on internal communication streams.
-        # A plain req.wait() before recording `end` only times the CPU-side wait
-        # path. block_current_stream() inserts a GPU dependency from the current
-        # stream to the NCCL work, so the CUDA event pair captures the device-side
-        # NCCL work envelope.
         if hasattr(req, "block_current_stream"):
             req.block_current_stream()
         else:
@@ -443,47 +611,57 @@ def build_nccl_reference(
     end.synchronize()
     for req in reqs:
         req.wait()
-    elapsed_ms = start.elapsed_time(end)
-    return nccl_reference_weights, elapsed_ms
+    return reference_weights, start.elapsed_time(end)
 
 
-def benchmark_nccl_reference(
+def benchmark_torch_sendrecv_reference(
     *,
     rank: int,
-    group: dist.ProcessGroup,
+    control_group: dist.ProcessGroup,
+    sendrecv_group: dist.ProcessGroup,
     routed_experts_weights: list[torch.Tensor],
+    expected_logical_ids: torch.Tensor,
+    tensor_specs: tuple[ExpertTensorSpec, ...],
     num_warmups: int,
     num_tests: int,
-) -> tuple[list[torch.Tensor], list[float], list[float]]:
-    nccl_reference_weights = [
+) -> None:
+    reference_weights = [
         torch.empty_like(tensor) for tensor in routed_experts_weights
     ]
     for _ in range(num_warmups):
-        nccl_reference_weights, _ = build_nccl_reference(
+        reference_weights, _ = build_torch_sendrecv_reference(
             rank=rank,
-            group=group,
+            group=sendrecv_group,
             routed_experts_weights=routed_experts_weights,
-            nccl_reference_weights=nccl_reference_weights,
+            reference_weights=reference_weights,
         )
 
     e2e_times_ms: list[float] = []
-    kernel_times_ms: list[float] = []
+    kernel_samples: list[dict[str, float]] = []
     for _ in range(num_tests):
-        (nccl_reference_weights, elapsed_ms), kernel_ms = run_with_kernel_profile(
+        (reference_weights, elapsed_ms), kernel_ms = run_with_kernel_profile(
             rank=rank,
-            label="torch_nccl_ref",
+            label="torch_sendrecv_ref",
             kernel_filters=(NCCL_SEND_RECV_KERNEL,),
-            op=lambda: build_nccl_reference(
+            op=lambda: build_torch_sendrecv_reference(
                 rank=rank,
-                group=group,
+                group=sendrecv_group,
                 routed_experts_weights=routed_experts_weights,
-                nccl_reference_weights=nccl_reference_weights,
+                reference_weights=reference_weights,
             ),
         )
         e2e_times_ms.append(elapsed_ms)
-        kernel_times_ms.append(kernel_ms)
+        kernel_samples.append(kernel_ms)
 
-    return nccl_reference_weights, e2e_times_ms, kernel_times_ms
+    assert_matches_formula(reference_weights, expected_logical_ids, tensor_specs)
+    print_backend_timing_stats(
+        rank=rank,
+        group=control_group,
+        backend="torch_sendrecv_ref",
+        kernel_filters=(NCCL_SEND_RECV_KERNEL,),
+        kernel_samples=kernel_samples,
+        e2e_ms=e2e_times_ms,
+    )
 
 
 def print_backend_timing_stats(
@@ -492,72 +670,291 @@ def print_backend_timing_stats(
     group: dist.ProcessGroup,
     backend: str,
     kernel_filters: tuple[str, ...],
-    kernel_ms: list[float],
+    kernel_samples: list[dict[str, float]],
     e2e_ms: list[float],
     rebalance_event_ms: list[float] | None = None,
     accept_copy_ms: list[float] | None = None,
+    pattern: str = "ring",
 ) -> None:
-    if rebalance_event_ms is None:
-        rebalance_event_ms = []
-    if accept_copy_ms is None:
-        accept_copy_ms = []
-    kernel_avg, kernel_min, kernel_max = summarize(kernel_ms)
-    e2e_avg, e2e_min, e2e_max = summarize(e2e_ms)
-    rebalance_avg, rebalance_min, rebalance_max = summarize(rebalance_event_ms)
-    accept_avg, accept_min, accept_max = summarize(accept_copy_ms)
+    local_stats: dict[str, object] = {
+        "rank": rank,
+        "backend": backend,
+        "pattern": pattern,
+        "e2e": summarize(e2e_ms),
+        "rebalance_event": (
+            summarize(rebalance_event_ms) if rebalance_event_ms else None
+        ),
+        "accept_copy": summarize(accept_copy_ms) if accept_copy_ms else None,
+        "kernel_stats": _summarize_kernel_samples(kernel_filters, kernel_samples),
+    }
+    gathered_stats: list[dict[str, object] | None] = [
+        None for _ in range(dist.get_world_size(group))
+    ]
+    dist.all_gather_object(gathered_stats, local_stats, group=group)
+    if rank == 0:
+        complete_stats = [stats for stats in gathered_stats if stats is not None]
+        complete_stats.sort(key=lambda stats: int(stats["rank"]))
+        for stats in complete_stats:
+            print(
+                _format_timing_stats(
+                    stats,
+                    prefix=f"[timing][rank {stats['rank']}]",
+                ),
+                flush=True,
+            )
+        max_stats: dict[str, object] = {
+            "backend": backend,
+            "pattern": pattern,
+            "e2e": _max_summary(complete_stats, "e2e"),
+            "rebalance_event": _max_summary(complete_stats, "rebalance_event"),
+            "accept_copy": _max_summary(complete_stats, "accept_copy"),
+            "kernel_stats": _max_kernel_summaries(complete_stats, kernel_filters),
+        }
+        print(
+            _format_timing_stats(max_stats, prefix="[timing][all-ranks-max]"),
+            flush=True,
+        )
+
+
+def map_local_slice(
+    global_map: list[int],
+    *,
+    rank: int,
+    num_local_physical_experts: int,
+) -> list[int]:
+    begin = rank * num_local_physical_experts
+    end = begin + num_local_physical_experts
+    return global_map[begin:end]
+
+
+def movement_counts_for_rank(
+    new_map: list[int],
+    *,
+    rank: int,
+    layer_id: int,
+    num_physical_experts: int,
+    num_local_physical_experts: int,
+    num_tensors: int,
+) -> dict[str, int]:
+    layer_offset = layer_id * num_physical_experts
+    counts = {
+        "send": 0,
+        "recv": 0,
+        "local": 0,
+        "remote_send": 0,
+        "remote_recv": 0,
+    }
+    for dst_slot, logical_id in enumerate(new_map):
+        src_slot = logical_id - layer_offset
+        src_rank = src_slot // num_local_physical_experts
+        dst_rank = dst_slot // num_local_physical_experts
+        if src_rank == rank:
+            counts["send"] += num_tensors
+            if dst_rank == rank:
+                counts["local"] += num_tensors
+            else:
+                counts["remote_send"] += num_tensors
+        if dst_rank == rank:
+            counts["recv"] += num_tensors
+            if src_rank != rank:
+                counts["remote_recv"] += num_tensors
+    return counts
+
+
+def print_stress_stage(
+    *,
+    rank: int,
+    backend: str,
+    pattern: str,
+    layer_id: int,
+    seed: int,
+    stage: str,
+    counts: dict[str, int],
+    extra: str = "",
+) -> None:
+    extra_text = f" {extra}" if extra else ""
     print(
-        f"[rank {rank}] backend={backend} timing_ms "
-        f"kernel_filter={kernel_filter_label(kernel_filters)} "
-        f"kernel_avg={kernel_avg:.3f} "
-        f"kernel_min={kernel_min:.3f} "
-        f"kernel_max={kernel_max:.3f} "
-        f"e2e_avg={e2e_avg:.3f} "
-        f"e2e_min={e2e_min:.3f} "
-        f"e2e_max={e2e_max:.3f} "
-        f"rebalance_event_avg={rebalance_avg:.3f} "
-        f"rebalance_event_min={rebalance_min:.3f} "
-        f"rebalance_event_max={rebalance_max:.3f} "
-        f"accept_copy_avg={accept_avg:.3f} "
-        f"accept_copy_min={accept_min:.3f} "
-        f"accept_copy_max={accept_max:.3f}",
+        f"[stress][rank {rank}] backend={backend} pattern={pattern} "
+        f"layer={layer_id} seed={seed} stage={stage} "
+        f"send_moves={counts['send']} recv_moves={counts['recv']} "
+        f"local_moves={counts['local']} "
+        f"remote_send_moves={counts['remote_send']} "
+        f"remote_recv_moves={counts['remote_recv']}"
+        f"{extra_text}",
         flush=True,
     )
 
-    max_values = all_rank_max(
-        [
-            kernel_avg,
-            kernel_min,
-            kernel_max,
-            e2e_avg,
-            e2e_min,
-            e2e_max,
-            rebalance_avg,
-            rebalance_min,
-            rebalance_max,
-            accept_avg,
-            accept_min,
-            accept_max,
-        ],
-        group,
-    )
+
+def run_rebalance_accept_coverage_case(
+    *,
+    rank: int,
+    world_size: int,
+    group: dist.ProcessGroup,
+    shape: RebalanceShape,
+    num_local_physical_experts: int,
+    patterns: list[str],
+    num_layers: int,
+    random_seed: int,
+    backends: list[str],
+) -> None:
+    if num_layers < 0:
+        raise RuntimeError("num-coverage-layers must be >= 0")
+    if not patterns or num_layers == 0:
+        return
+
+    num_physical_experts = world_size * num_local_physical_experts
     if rank == 0:
         print(
-            f"[all ranks max] backend={backend} timing_ms "
-            f"kernel_filter={kernel_filter_label(kernel_filters)} "
-            f"kernel_avg={max_values[0]:.3f} "
-            f"kernel_min={max_values[1]:.3f} "
-            f"kernel_max={max_values[2]:.3f} "
-            f"e2e_avg={max_values[3]:.3f} "
-            f"e2e_min={max_values[4]:.3f} "
-            f"e2e_max={max_values[5]:.3f} "
-            f"rebalance_event_avg={max_values[6]:.3f} "
-            f"rebalance_event_min={max_values[7]:.3f} "
-            f"rebalance_event_max={max_values[8]:.3f} "
-            f"accept_copy_avg={max_values[9]:.3f} "
-            f"accept_copy_min={max_values[10]:.3f} "
-            f"accept_copy_max={max_values[11]:.3f}",
+            "[stress] correctness: "
+            f"patterns={patterns}, num_layers={num_layers}, "
+            f"random_seed={random_seed}, backends={backends}",
             flush=True,
         )
+
+    for pattern_idx, pattern in enumerate(patterns):
+        layer_old_maps: list[list[int]] = []
+        layer_new_maps: list[list[int]] = []
+        layer_old_ids: list[torch.Tensor] = []
+        layer_new_ids: list[torch.Tensor] = []
+        layer_seeds: list[int] = []
+        for layer_id in range(num_layers):
+            if pattern == "all_to_all":
+                pattern_seed = layer_id * num_local_physical_experts
+            else:
+                pattern_seed = random_seed + pattern_idx * 1009 + layer_id
+            layer_seeds.append(pattern_seed)
+            base_old_map, base_new_map = build_rebalance_maps(
+                pattern=pattern,
+                world_size=world_size,
+                num_local_physical_experts=num_local_physical_experts,
+                seed=pattern_seed,
+            )
+            old_map = offset_map_for_layer(
+                base_old_map,
+                layer_id=layer_id,
+                num_physical_experts=num_physical_experts,
+            )
+            new_map = offset_map_for_layer(
+                base_new_map,
+                layer_id=layer_id,
+                num_physical_experts=num_physical_experts,
+            )
+            layer_old_maps.append(old_map)
+            layer_new_maps.append(new_map)
+            layer_old_ids.append(
+                torch.tensor(
+                    map_local_slice(
+                        old_map,
+                        rank=rank,
+                        num_local_physical_experts=num_local_physical_experts,
+                    ),
+                    device="cuda",
+                    dtype=torch.int64,
+                )
+            )
+            layer_new_ids.append(
+                torch.tensor(
+                    map_local_slice(
+                        new_map,
+                        rank=rank,
+                        num_local_physical_experts=num_local_physical_experts,
+                    ),
+                    device="cuda",
+                    dtype=torch.int64,
+                )
+            )
+
+        for backend in backends:
+            if rank == 0:
+                print(
+                    f"[stress] backend={backend} pattern={pattern} "
+                    f"num_layers={num_layers} start",
+                    flush=True,
+                )
+            backend_config = expertep.Config()
+            backend_config.method = backend
+            backend_buffer = expertep.Buffer(
+                rank=rank, world_size=world_size, config=backend_config
+            )
+            layer_backend_weights: list[list[torch.Tensor]] = []
+            for layer_id in range(num_layers):
+                layer_backend_weights.append(
+                    make_expert_weights(
+                        layer_old_ids[layer_id], shape.tensor_specs
+                    )
+                )
+            if not layer_backend_weights:
+                continue
+            if backend_uses_symmetric_tmp(backend):
+                backend_tmp_buffers = [
+                    expertep.empty_symmetric_like(tensor)
+                    for tensor in layer_backend_weights[0]
+                ]
+            else:
+                backend_tmp_buffers = [
+                    torch.empty_like(tensor) for tensor in layer_backend_weights[0]
+                ]
+
+            for layer_id, (old_map, new_map) in enumerate(
+                zip(layer_old_maps, layer_new_maps, strict=True)
+            ):
+                counts = movement_counts_for_rank(
+                    new_map,
+                    rank=rank,
+                    layer_id=layer_id,
+                    num_physical_experts=num_physical_experts,
+                    num_local_physical_experts=num_local_physical_experts,
+                    num_tensors=len(shape.tensor_specs),
+                )
+                backend_weights = layer_backend_weights[layer_id]
+                old_map_cpu = torch.tensor(old_map, device="cpu", dtype=torch.int64)
+                new_map_cpu = torch.tensor(new_map, device="cpu", dtype=torch.int64)
+                rebalance_event = backend_buffer.rebalance(
+                    backend_weights,
+                    backend_tmp_buffers,
+                    old_map_cpu,
+                    new_map_cpu,
+                    backend_config,
+                    None,
+                    True,
+                )
+                backend_buffer.accept(
+                    backend_weights,
+                    backend_tmp_buffers,
+                    backend_config,
+                    rebalance_event,
+                    False,
+                )
+                try:
+                    assert_matches_formula(
+                        backend_tmp_buffers,
+                        layer_new_ids[layer_id],
+                        shape.tensor_specs,
+                    )
+                    assert_matches_formula(
+                        backend_weights,
+                        layer_new_ids[layer_id],
+                        shape.tensor_specs,
+                    )
+                except Exception as exc:
+                    print_stress_stage(
+                        rank=rank,
+                        backend=backend,
+                        pattern=pattern,
+                        layer_id=layer_id,
+                        seed=layer_seeds[layer_id],
+                        stage="correctness_failed",
+                        counts=counts,
+                        extra=f"error={type(exc).__name__}: {exc}",
+                    )
+                    raise
+            dist.barrier(group=group)
+            if rank == 0:
+                print(
+                    f"[stress] backend={backend} pattern={pattern} "
+                    f"num_layers={num_layers} correctness=pass",
+                    flush=True,
+                )
 
 
 def run_rebalance_accept_case(
@@ -571,7 +968,10 @@ def run_rebalance_accept_case(
     num_warmups: int,
     num_tests: int,
     backends: list[str] | None = None,
-    layer_id: int = 0,
+    coverage_patterns: list[str] | None = None,
+    coverage_num_layers: int = 0,
+    coverage_random_seed: int = 1234,
+    include_torch_sendrecv_ref: bool = False,
 ) -> None:
     require_extension()
     if num_warmups < 0 or num_tests <= 0:
@@ -595,7 +995,6 @@ def run_rebalance_accept_case(
         incoming_rank * num_local_physical_experts + i
         for i in range(num_local_physical_experts)
     ]
-    next_rank = (rank + 1) % world_size
 
     old_logical_ids = torch.tensor(
         local_physical_to_logical_map, device="cuda", dtype=torch.int64
@@ -605,77 +1004,6 @@ def run_rebalance_accept_case(
     )
 
     routed_experts_weights = make_expert_weights(old_logical_ids, shape.tensor_specs)
-    destination_experts_weights = [
-        torch.empty_like(tensor) for tensor in routed_experts_weights
-    ]
-    for tensor in destination_experts_weights:
-        tensor.fill_(-333.0)
-    bytes_per_rank = sum(nbytes(tensor) for tensor in routed_experts_weights)
-
-    if rank == 0:
-        tensor_shape_desc = ", ".join(
-            f"{spec.name}={(num_local_physical_experts, *spec.tail_shape)}"
-            f"/{spec.dtype}"
-            for spec in shape.tensor_specs
-        )
-        print(
-            "[expertep] rebalance shape: "
-            f"source={shape.source}, "
-            f"num_local_physical_experts={num_local_physical_experts}, "
-            f"bytes_per_rank={bytes_per_rank}, tensors=[{tensor_shape_desc}], "
-            f"num_warmups={num_warmups}, num_tests={num_tests}, "
-            f"backends={backends}",
-            flush=True,
-        )
-
-    print(f"[rank {rank}] building NCCL send/recv reference", flush=True)
-    (
-        nccl_reference_weights,
-        nccl_ref_e2e_times_ms,
-        nccl_ref_kernel_times_ms,
-    ) = benchmark_nccl_reference(
-        rank=rank,
-        group=group,
-        routed_experts_weights=routed_experts_weights,
-        num_warmups=num_warmups,
-        num_tests=num_tests,
-    )
-    assert_matches_formula(nccl_reference_weights, new_logical_ids, shape.tensor_specs)
-    print_backend_timing_stats(
-        rank=rank,
-        group=group,
-        backend="torch_nccl_ref",
-        kernel_filters=(NCCL_SEND_RECV_KERNEL,),
-        kernel_ms=nccl_ref_kernel_times_ms,
-        e2e_ms=nccl_ref_e2e_times_ms,
-    )
-
-    temp_buffers = [
-        expertep.empty_symmetric_like(tensor) for tensor in routed_experts_weights
-    ]
-    for tensor in temp_buffers:
-        tensor.fill_(-777.0)
-    torch.cuda.synchronize()
-
-    config = expertep.Config()
-    config.method = "auto"
-    buffer = expertep.Buffer(rank=rank, world_size=world_size, config=config)
-
-    source_buffer_ids = [
-        buffer.register_expert_buffer(
-            tensor, expertep.ExpertBufferRole.ACTIVE, True
-        )
-        for tensor in routed_experts_weights
-    ]
-    destination_buffer_ids = [
-        buffer.register_expert_buffer(
-            tensor, expertep.ExpertBufferRole.ACTIVE, True
-        )
-        for tensor in destination_experts_weights
-    ]
-    tmp_buffer_ids = [
-        buffer.register_tmp_buffer(tensor, True) for tensor in temp_buffers
-    ]
 
     global_num_physical_experts = world_size * num_local_physical_experts
     global_physical_to_logical_map = list(range(global_num_physical_experts))
@@ -684,163 +1012,6 @@ def run_rebalance_accept_case(
         for dst_rank in range(world_size)
         for local_idx in range(num_local_physical_experts)
     ]
-    expert_move_rows: list[list[int]] = []
-    for src_rank in range(world_size):
-        dst_rank = (src_rank + 1) % world_size
-        for src_location in range(num_local_physical_experts):
-            logical_expert_id = (
-                src_rank * num_local_physical_experts + src_location
-            )
-            for tensor_kind, tensor in enumerate(routed_experts_weights):
-                bytes_per_row = row_nbytes(tensor)
-                expert_move_rows.append(
-                    [
-                        src_rank,
-                        dst_rank,
-                        layer_id,
-                        logical_expert_id,
-                        tensor_kind,
-                        source_buffer_ids[tensor_kind],
-                        tmp_buffer_ids[tensor_kind],
-                        src_location * bytes_per_row,
-                        src_location * bytes_per_row,
-                        bytes_per_row,
-                        0,
-                        0,
-                        0,
-                    ]
-                )
-
-    accept_move_rows: list[list[int]] = []
-    for dst_location, logical_expert_id in enumerate(expected_physical_to_logical_map):
-        for tensor_kind, tensor in enumerate(routed_experts_weights):
-            bytes_per_row = row_nbytes(tensor)
-            accept_move_rows.append(
-                [
-                    layer_id,
-                    logical_expert_id,
-                    tensor_kind,
-                    tmp_buffer_ids[tensor_kind],
-                    destination_buffer_ids[tensor_kind],
-                    dst_location * bytes_per_row,
-                    dst_location * bytes_per_row,
-                    bytes_per_row,
-                    0,
-                    0,
-                ]
-            )
-
-    expert_moves = torch.tensor(
-        expert_move_rows, device="cuda", dtype=torch.int64
-    )
-    accept_moves = torch.tensor(
-        accept_move_rows, device="cuda", dtype=torch.int64
-    )
-    signal_stride = max(int(expert_moves.shape[0]), 1)
-    signal = expertep.empty_symmetric_uint64(world_size * world_size * signal_stride)
-    signal.zero_()
-    buffer.register_signal_buffer(signal)
-
-    print(
-        f"[rank {rank}] local_rank={local_rank} send_to={next_rank} "
-        f"recv_from={incoming_rank} local_map={local_physical_to_logical_map} "
-        f"expected_map={expected_physical_to_logical_map} "
-        f"global_map={global_physical_to_logical_map} "
-        f"rebalance_moves={expert_moves.shape[0]} accept_moves={accept_moves.shape[0]}",
-        flush=True,
-    )
-    print(
-        f"[rank {rank}] source_before_first={first_value(routed_experts_weights[0])} "
-        f"destination_before_first={first_value(destination_experts_weights[0])} "
-        f"tmp_before_first={first_value(temp_buffers[0])} "
-        f"nccl_ref_first={first_value(nccl_reference_weights[0])}",
-        flush=True,
-    )
-
-    empty_accept_moves = torch.empty(
-        (0, expertep.ACCEPT_MOVE_COLS), device="cuda", dtype=torch.int64
-    )
-
-    def run_expertep_once() -> tuple[float, float, float, float]:
-        torch.cuda.synchronize()
-        start = torch.cuda.Event(enable_timing=True)
-        end = torch.cuda.Event(enable_timing=True)
-        stream = torch.cuda.current_stream()
-        start.record(stream)
-        rebalance_event = buffer.rebalance(expert_moves, False, None, True)
-        wait_event = buffer.accept(empty_accept_moves, rebalance_event, True)
-        wait_event.wait()
-        accept_event = buffer.accept(accept_moves, wait_event, True)
-        end.record(stream)
-        end.synchronize()
-        accept_event.wait()
-        torch.cuda.synchronize()
-        return (
-            rebalance_event.elapsed_ms(),
-            wait_event.elapsed_ms(),
-            accept_event.elapsed_ms(),
-            start.elapsed_time(end),
-        )
-
-    print(f"[rank {rank}] warming up ExpertEP rebalance/accept", flush=True)
-    for _ in range(num_warmups):
-        run_expertep_once()
-
-    print(f"[rank {rank}] benchmarking ExpertEP rebalance/accept", flush=True)
-    rebalance_post_times_ms: list[float] = []
-    rebalance_wait_times_ms: list[float] = []
-    accept_copy_times_ms: list[float] = []
-    raw_e2e_times_ms: list[float] = []
-    raw_kernel_times_ms: list[float] = []
-    for _ in range(num_tests):
-        (post_ms, wait_ms, accept_ms, e2e_ms), kernel_ms = run_with_kernel_profile(
-            rank=rank,
-            label="expertep_raw_nvshmem",
-            kernel_filters=RAW_NVSHMEM_KERNEL_FILTERS,
-            op=run_expertep_once,
-        )
-        rebalance_post_times_ms.append(post_ms)
-        rebalance_wait_times_ms.append(wait_ms)
-        accept_copy_times_ms.append(accept_ms)
-        raw_e2e_times_ms.append(e2e_ms)
-        raw_kernel_times_ms.append(kernel_ms)
-
-    print(
-        f"[rank {rank}] tmp_after_rebalance_first={first_value(temp_buffers[0])}",
-        flush=True,
-    )
-    for actual_tmp, expected in zip(
-        temp_buffers, nccl_reference_weights, strict=True
-    ):
-        torch.testing.assert_close(actual_tmp, expected)
-    print(f"[rank {rank}] tmp buffer matches NCCL reference after rebalance", flush=True)
-
-    print(
-        f"[rank {rank}] destination_after_accept_first="
-        f"{first_value(destination_experts_weights[0])}",
-        flush=True,
-    )
-    for actual, expected in zip(
-        destination_experts_weights, nccl_reference_weights, strict=True
-    ):
-        torch.testing.assert_close(actual, expected)
-    print(f"[rank {rank}] ExpertEP result matches NCCL reference", flush=True)
-
-    print_backend_timing_stats(
-        rank=rank,
-        group=group,
-        backend="expertep_raw_nvshmem",
-        kernel_filters=RAW_NVSHMEM_KERNEL_FILTERS,
-        kernel_ms=raw_kernel_times_ms,
-        e2e_ms=raw_e2e_times_ms,
-        rebalance_event_ms=[
-            post + wait
-            for post, wait in zip(
-                rebalance_post_times_ms, rebalance_wait_times_ms
-            )
-        ],
-        accept_copy_ms=accept_copy_times_ms,
-    )
 
     old_map_cpu = torch.tensor(
         global_physical_to_logical_map, device="cpu", dtype=torch.int64
@@ -849,7 +1020,49 @@ def run_rebalance_accept_case(
         global_expected_physical_to_logical_map, device="cpu", dtype=torch.int64
     )
 
+    if include_torch_sendrecv_ref:
+        if rank == 0:
+            print(
+                "[benchmark] backend=torch_sendrecv_ref pattern=ring",
+                flush=True,
+            )
+        sendrecv_group = dist.new_group(
+            list(range(world_size)),
+            timeout=timedelta(seconds=120),
+            backend="nccl",
+        )
+        benchmark_torch_sendrecv_reference(
+            rank=rank,
+            control_group=group,
+            sendrecv_group=sendrecv_group,
+            routed_experts_weights=routed_experts_weights,
+            expected_logical_ids=new_logical_ids,
+            tensor_specs=shape.tensor_specs,
+            num_warmups=num_warmups,
+            num_tests=num_tests,
+        )
+        dist.barrier(group=group)
+        dist.destroy_process_group(sendrecv_group)
+
+    if coverage_patterns is not None:
+        run_rebalance_accept_coverage_case(
+            rank=rank,
+            world_size=world_size,
+            group=group,
+            shape=shape,
+            num_local_physical_experts=num_local_physical_experts,
+            patterns=coverage_patterns,
+            num_layers=coverage_num_layers,
+            random_seed=coverage_random_seed,
+            backends=backends,
+        )
+
     for backend in backends:
+        if rank == 0:
+            print(
+                f"[benchmark] backend={backend} pattern=ring",
+                flush=True,
+            )
         backend_config = expertep.Config()
         backend_config.method = backend
         backend_buffer = expertep.Buffer(
@@ -912,63 +1125,36 @@ def run_rebalance_accept_case(
                 start.elapsed_time(end),
             )
 
-        try:
-            print(
-                f"[rank {rank}] warming up high-level backend={backend}",
-                flush=True,
-            )
-            for _ in range(num_warmups):
-                run_high_level_once()
+        for _ in range(num_warmups):
+            run_high_level_once()
 
-            print(
-                f"[rank {rank}] benchmarking high-level backend={backend}",
-                flush=True,
-            )
-            backend_rebalance_times_ms: list[float] = []
-            backend_accept_times_ms: list[float] = []
-            backend_total_times_ms: list[float] = []
-            backend_kernel_times_ms: list[float] = []
-            backend_kernel_filters = kernel_filters_for_backend(backend)
-            for _ in range(num_tests):
-                (rebalance_ms, accept_ms, total_ms), kernel_ms = (
-                    run_with_kernel_profile(
-                        rank=rank,
-                        label=f"high_level_{backend}",
-                        kernel_filters=backend_kernel_filters,
-                        op=run_high_level_once,
-                    )
-                )
-                backend_rebalance_times_ms.append(rebalance_ms)
-                backend_accept_times_ms.append(accept_ms)
-                backend_total_times_ms.append(total_ms)
-                backend_kernel_times_ms.append(kernel_ms)
-
-            for actual_tmp, expected in zip(
-                backend_tmp_buffers, nccl_reference_weights, strict=True
-            ):
-                torch.testing.assert_close(actual_tmp, expected)
-            for actual, expected in zip(
-                backend_weights, nccl_reference_weights, strict=True
-            ):
-                torch.testing.assert_close(actual, expected)
-            print(
-                f"[rank {rank}] high-level backend={backend} "
-                "matches NCCL reference",
-                flush=True,
-            )
-            print_backend_timing_stats(
+        backend_rebalance_times_ms: list[float] = []
+        backend_accept_times_ms: list[float] = []
+        backend_total_times_ms: list[float] = []
+        backend_kernel_samples: list[dict[str, float]] = []
+        backend_kernel_filters = kernel_filters_for_backend(backend)
+        for _ in range(num_tests):
+            (rebalance_ms, accept_ms, total_ms), kernel_ms = run_with_kernel_profile(
                 rank=rank,
-                group=group,
-                backend=backend,
+                label=f"high_level_{backend}",
                 kernel_filters=backend_kernel_filters,
-                kernel_ms=backend_kernel_times_ms,
-                e2e_ms=backend_total_times_ms,
-                rebalance_event_ms=backend_rebalance_times_ms,
-                accept_copy_ms=backend_accept_times_ms,
+                op=run_high_level_once,
             )
-        except RuntimeError as exc:
-            print(
-                f"[rank {rank}] high-level backend={backend} unavailable: {exc}",
-                flush=True,
-            )
+            backend_rebalance_times_ms.append(rebalance_ms)
+            backend_accept_times_ms.append(accept_ms)
+            backend_total_times_ms.append(total_ms)
+            backend_kernel_samples.append(kernel_ms)
+
+        assert_matches_formula(backend_tmp_buffers, new_logical_ids, shape.tensor_specs)
+        assert_matches_formula(backend_weights, new_logical_ids, shape.tensor_specs)
+        print_backend_timing_stats(
+            rank=rank,
+            group=group,
+            backend=backend,
+            kernel_filters=backend_kernel_filters,
+            kernel_samples=backend_kernel_samples,
+            e2e_ms=backend_total_times_ms,
+            rebalance_event_ms=backend_rebalance_times_ms,
+            accept_copy_ms=backend_accept_times_ms,
+        )
         dist.barrier(group=group)

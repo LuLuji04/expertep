@@ -1,0 +1,175 @@
+[expertep-intranode] distributed single-node launch: num_ranks=8, num_local_ranks=8
+[expertep-intranode] testing cross-rank ring rebalance with NVSHMEM raw path and high-level backend comparison backends=['nccl', 'nvshmem']
+[rank 7] building NCCL send/recv reference
+[rank 2] building NCCL send/recv reference
+[rank 6] building NCCL send/recv reference
+[rank 5] building NCCL send/recv reference
+[rank 4] building NCCL send/recv reference
+[rank 3] building NCCL send/recv reference
+[rank 1] building NCCL send/recv reference
+[expertep] rebalance shape: source=toy, num_local_physical_experts=4, bytes_per_rank=192, tensors=[w13=(4, 2, 3)/torch.float32, w2=(4, 3, 2)/torch.float32], num_warmups=0, num_tests=1, backends=['nccl', 'nvshmem']
+[rank 0] building NCCL send/recv reference
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+[rank 1] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=2.348 kernel_min=2.348 kernel_max=2.348 e2e_avg=314.665 e2e_min=314.665 e2e_max=314.665 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 2] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.120 kernel_min=0.120 kernel_max=0.120 e2e_avg=504.678 e2e_min=504.678 e2e_max=504.678 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 3] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.115 kernel_min=0.115 kernel_max=0.115 e2e_avg=323.709 e2e_min=323.709 e2e_max=323.709 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 0] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=2.828 kernel_min=2.828 kernel_max=2.828 e2e_avg=309.789 e2e_min=309.789 e2e_max=309.789 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 4] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.115 kernel_min=0.115 kernel_max=0.115 e2e_avg=320.165 e2e_min=320.165 e2e_max=320.165 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 5] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.346 kernel_min=0.346 kernel_max=0.346 e2e_avg=310.776 e2e_min=310.776 e2e_max=310.776 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 7] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.524 kernel_min=0.524 kernel_max=0.524 e2e_avg=488.476 e2e_min=488.476 e2e_max=488.476 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 6] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.680 kernel_min=0.680 kernel_max=0.680 e2e_avg=310.608 e2e_min=310.608 e2e_max=310.608 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[all ranks max] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=2.828 kernel_min=2.828 kernel_max=2.828 e2e_avg=504.678 e2e_min=504.678 e2e_max=504.678 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 7] local_rank=7 send_to=0 recv_from=6 local_map=[28, 29, 30, 31] expected_map=[24, 25, 26, 27] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 2] local_rank=2 send_to=3 recv_from=1 local_map=[8, 9, 10, 11] expected_map=[4, 5, 6, 7] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 0] local_rank=0 send_to=1 recv_from=7 local_map=[0, 1, 2, 3] expected_map=[28, 29, 30, 31] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 3] local_rank=3 send_to=4 recv_from=2 local_map=[12, 13, 14, 15] expected_map=[8, 9, 10, 11] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 1] local_rank=1 send_to=2 recv_from=0 local_map=[4, 5, 6, 7] expected_map=[0, 1, 2, 3] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 5] local_rank=5 send_to=6 recv_from=4 local_map=[20, 21, 22, 23] expected_map=[16, 17, 18, 19] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 4] local_rank=4 send_to=5 recv_from=3 local_map=[16, 17, 18, 19] expected_map=[12, 13, 14, 15] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 6] local_rank=6 send_to=7 recv_from=5 local_map=[24, 25, 26, 27] expected_map=[20, 21, 22, 23] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 7] source_before_first=28.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=24.0
+[rank 2] source_before_first=8.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=4.0
+[rank 3] source_before_first=12.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=8.0
+[rank 7] warming up ExpertEP rebalance/accept
+[rank 7] benchmarking ExpertEP rebalance/accept
+[rank 0] source_before_first=0.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=28.0
+[rank 2] warming up ExpertEP rebalance/accept
+[rank 3] warming up ExpertEP rebalance/accept
+[rank 2] benchmarking ExpertEP rebalance/accept
+[rank 3] benchmarking ExpertEP rebalance/accept
+[rank 1] source_before_first=4.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=0.0
+[rank 0] warming up ExpertEP rebalance/accept
+[rank 0] benchmarking ExpertEP rebalance/accept
+[rank 5] source_before_first=20.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=16.0
+[rank 6] source_before_first=24.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=20.0
+[rank 1] warming up ExpertEP rebalance/accept
+[rank 1] benchmarking ExpertEP rebalance/accept
+[rank 4] source_before_first=16.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=12.0
+[rank 5] warming up ExpertEP rebalance/accept
+[rank 5] benchmarking ExpertEP rebalance/accept
+[rank 6] warming up ExpertEP rebalance/accept
+[rank 6] benchmarking ExpertEP rebalance/accept
+[rank 4] warming up ExpertEP rebalance/accept
+[rank 4] benchmarking ExpertEP rebalance/accept
+[rank 7] tmp_after_rebalance_first=24.0
+[rank 2] tmp_after_rebalance_first=4.0
+[rank 3] tmp_after_rebalance_first=8.0
+[rank 1] tmp_after_rebalance_first=0.0
+[rank 5] tmp_after_rebalance_first=16.0
+[rank 6] tmp_after_rebalance_first=20.0
+[rank 0] tmp_after_rebalance_first=28.0
+[rank 4] tmp_after_rebalance_first=12.0
+[rank 7] tmp buffer matches NCCL reference after rebalance
+[rank 2] tmp buffer matches NCCL reference after rebalance
+[rank 7] destination_after_accept_first=24.0
+[rank 2] destination_after_accept_first=4.0
+[rank 3] tmp buffer matches NCCL reference after rebalance
+[rank 3] destination_after_accept_first=8.0
+[rank 1] tmp buffer matches NCCL reference after rebalance
+[rank 5] tmp buffer matches NCCL reference after rebalance
+[rank 1] destination_after_accept_first=0.0
+[rank 5] destination_after_accept_first=16.0
+[rank 6] tmp buffer matches NCCL reference after rebalance
+[rank 0] tmp buffer matches NCCL reference after rebalance
+[rank 6] destination_after_accept_first=20.0
+[rank 0] destination_after_accept_first=28.0
+[rank 4] tmp buffer matches NCCL reference after rebalance
+[rank 7] ExpertEP result matches NCCL reference
+[rank 7] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.207 kernel_min=0.207 kernel_max=0.207 e2e_avg=2.496 e2e_min=2.496 e2e_max=2.496 rebalance_event_avg=2.422 rebalance_event_min=2.422 rebalance_event_max=2.422 accept_copy_avg=0.028 accept_copy_min=0.028 accept_copy_max=0.028
+[rank 2] ExpertEP result matches NCCL reference
+[rank 4] destination_after_accept_first=12.0
+[rank 2] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.118 kernel_min=0.118 kernel_max=0.118 e2e_avg=2.396 e2e_min=2.396 e2e_max=2.396 rebalance_event_avg=2.311 rebalance_event_min=2.311 rebalance_event_max=2.311 accept_copy_avg=0.030 accept_copy_min=0.030 accept_copy_max=0.030
+[rank 3] ExpertEP result matches NCCL reference
+[rank 3] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.111 kernel_min=0.111 kernel_max=0.111 e2e_avg=2.426 e2e_min=2.426 e2e_max=2.426 rebalance_event_avg=2.345 rebalance_event_min=2.345 rebalance_event_max=2.345 accept_copy_avg=0.031 accept_copy_min=0.031 accept_copy_max=0.031
+[rank 1] ExpertEP result matches NCCL reference
+[rank 1] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.218 kernel_min=0.218 kernel_max=0.218 e2e_avg=2.548 e2e_min=2.548 e2e_max=2.548 rebalance_event_avg=2.458 rebalance_event_min=2.458 rebalance_event_max=2.458 accept_copy_avg=0.036 accept_copy_min=0.036 accept_copy_max=0.036
+[rank 5] ExpertEP result matches NCCL reference
+[rank 5] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.164 kernel_min=0.164 kernel_max=0.164 e2e_avg=2.469 e2e_min=2.469 e2e_max=2.469 rebalance_event_avg=2.380 rebalance_event_min=2.380 rebalance_event_max=2.380 accept_copy_avg=0.036 accept_copy_min=0.036 accept_copy_max=0.036
+[rank 6] ExpertEP result matches NCCL reference
+[rank 0] ExpertEP result matches NCCL reference
+[rank 0] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.162 kernel_min=0.162 kernel_max=0.162 e2e_avg=2.488 e2e_min=2.488 e2e_max=2.488 rebalance_event_avg=2.410 rebalance_event_min=2.410 rebalance_event_max=2.410 accept_copy_avg=0.028 accept_copy_min=0.028 accept_copy_max=0.028
+[rank 6] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.060 kernel_min=0.060 kernel_max=0.060 e2e_avg=2.516 e2e_min=2.516 e2e_max=2.516 rebalance_event_avg=2.399 rebalance_event_min=2.399 rebalance_event_max=2.399 accept_copy_avg=0.057 accept_copy_min=0.057 accept_copy_max=0.057
+[rank 4] ExpertEP result matches NCCL reference
+[rank 4] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.059 kernel_min=0.059 kernel_max=0.059 e2e_avg=2.469 e2e_min=2.469 e2e_max=2.469 rebalance_event_avg=2.371 rebalance_event_min=2.371 rebalance_event_max=2.371 accept_copy_avg=0.036 accept_copy_min=0.036 accept_copy_max=0.036
+[all ranks max] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.218 kernel_min=0.218 kernel_max=0.218 e2e_avg=2.548 e2e_min=2.548 e2e_max=2.548 rebalance_event_avg=2.458 rebalance_event_min=2.458 rebalance_event_max=2.458 accept_copy_avg=0.057 accept_copy_min=0.057 accept_copy_max=0.057
+[rank 5] warming up high-level backend=nccl
+[rank 5] benchmarking high-level backend=nccl
+[rank 4] warming up high-level backend=nccl
+[rank 4] benchmarking high-level backend=nccl
+[rank 2] warming up high-level backend=nccl
+[rank 2] benchmarking high-level backend=nccl
+[rank 7] warming up high-level backend=nccl
+[rank 7] benchmarking high-level backend=nccl
+[rank 3] warming up high-level backend=nccl
+[rank 3] benchmarking high-level backend=nccl
+[rank 6] warming up high-level backend=nccl
+[rank 6] benchmarking high-level backend=nccl
+[rank 1] warming up high-level backend=nccl
+[rank 1] benchmarking high-level backend=nccl
+[rank 0] warming up high-level backend=nccl
+[rank 0] benchmarking high-level backend=nccl
+[rank 1] high-level backend=nccl matches NCCL reference
+[rank 1] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.165 kernel_min=1.165 kernel_max=1.165 e2e_avg=313.065 e2e_min=313.065 e2e_max=313.065 rebalance_event_avg=312.955 rebalance_event_min=312.955 rebalance_event_max=312.955 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 0] high-level backend=nccl matches NCCL reference
+[rank 0] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.672 kernel_min=1.672 kernel_max=1.672 e2e_avg=312.948 e2e_min=312.948 e2e_max=312.948 rebalance_event_avg=312.838 rebalance_event_min=312.838 rebalance_event_max=312.838 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 2] high-level backend=nccl matches NCCL reference
+[rank 2] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.218 kernel_min=1.218 kernel_max=1.218 e2e_avg=313.340 e2e_min=313.340 e2e_max=313.340 rebalance_event_avg=313.226 rebalance_event_min=313.226 rebalance_event_max=313.226 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 3] high-level backend=nccl matches NCCL reference
+[rank 3] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.362 kernel_min=1.362 kernel_max=1.362 e2e_avg=313.124 e2e_min=313.124 e2e_max=313.124 rebalance_event_avg=312.999 rebalance_event_min=312.999 rebalance_event_max=312.999 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 4] high-level backend=nccl matches NCCL reference
+[rank 4] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.631 kernel_min=0.631 kernel_max=0.631 e2e_avg=313.495 e2e_min=313.495 e2e_max=313.495 rebalance_event_avg=313.380 rebalance_event_min=313.380 rebalance_event_max=313.380 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 7] high-level backend=nccl matches NCCL reference
+[rank 7] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.578 kernel_min=1.578 kernel_max=1.578 e2e_avg=313.031 e2e_min=313.031 e2e_max=313.031 rebalance_event_avg=312.921 rebalance_event_min=312.921 rebalance_event_max=312.921 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 5] high-level backend=nccl matches NCCL reference
+[rank 5] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.450 kernel_min=0.450 kernel_max=0.450 e2e_avg=313.345 e2e_min=313.345 e2e_max=313.345 rebalance_event_avg=313.228 rebalance_event_min=313.228 rebalance_event_max=313.228 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 6] high-level backend=nccl matches NCCL reference
+[rank 6] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.502 kernel_min=0.502 kernel_max=0.502 e2e_avg=312.848 e2e_min=312.848 e2e_max=312.848 rebalance_event_avg=312.725 rebalance_event_min=312.725 rebalance_event_max=312.725 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[all ranks max] backend=nccl timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.672 kernel_min=1.672 kernel_max=1.672 e2e_avg=313.495 e2e_min=313.495 e2e_max=313.495 rebalance_event_avg=313.380 rebalance_event_min=313.380 rebalance_event_max=313.380 accept_copy_avg=0.007 accept_copy_min=0.007 accept_copy_max=0.007
+[rank 0] warming up high-level backend=nvshmem
+[rank 3] warming up high-level backend=nvshmem
+[rank 7] warming up high-level backend=nvshmem
+[rank 5] warming up high-level backend=nvshmem
+[rank 1] warming up high-level backend=nvshmem
+[rank 6] warming up high-level backend=nvshmem
+[rank 2] warming up high-level backend=nvshmem
+[rank 4] warming up high-level backend=nvshmem
+[rank 0] benchmarking high-level backend=nvshmem
+[rank 7] benchmarking high-level backend=nvshmem
+[rank 3] benchmarking high-level backend=nvshmem
+[rank 5] benchmarking high-level backend=nvshmem
+[rank 6] benchmarking high-level backend=nvshmem
+[rank 4] benchmarking high-level backend=nvshmem
+[rank 1] benchmarking high-level backend=nvshmem
+[rank 2] benchmarking high-level backend=nvshmem
+[rank 7] high-level backend=nvshmem matches NCCL reference
+[rank 7] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.125 kernel_min=0.125 kernel_max=0.125 e2e_avg=0.712 e2e_min=0.712 e2e_max=0.712 rebalance_event_avg=0.128 rebalance_event_min=0.128 rebalance_event_max=0.128 accept_copy_avg=0.082 accept_copy_min=0.082 accept_copy_max=0.082
+[rank 3] high-level backend=nvshmem matches NCCL reference
+[rank 3] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.112 kernel_min=0.112 kernel_max=0.112 e2e_avg=0.592 e2e_min=0.592 e2e_max=0.592 rebalance_event_avg=0.183 rebalance_event_min=0.183 rebalance_event_max=0.183 accept_copy_avg=0.015 accept_copy_min=0.015 accept_copy_max=0.015
+[rank 0] high-level backend=nvshmem matches NCCL reference
+[rank 0] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.110 kernel_min=0.110 kernel_max=0.110 e2e_avg=0.450 e2e_min=0.450 e2e_max=0.450 rebalance_event_avg=0.199 rebalance_event_min=0.199 rebalance_event_max=0.199 accept_copy_avg=0.017 accept_copy_min=0.017 accept_copy_max=0.017
+[rank 2] high-level backend=nvshmem matches NCCL reference
+[rank 2] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.171 kernel_min=0.171 kernel_max=0.171 e2e_avg=0.624 e2e_min=0.624 e2e_max=0.624 rebalance_event_avg=0.184 rebalance_event_min=0.184 rebalance_event_max=0.184 accept_copy_avg=0.073 accept_copy_min=0.073 accept_copy_max=0.073
+[rank 4] high-level backend=nvshmem matches NCCL reference
+[rank 4] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.058 kernel_min=0.058 kernel_max=0.058 e2e_avg=0.523 e2e_min=0.523 e2e_max=0.523 rebalance_event_avg=0.155 rebalance_event_min=0.155 rebalance_event_max=0.155 accept_copy_avg=0.072 accept_copy_min=0.072 accept_copy_max=0.072
+[rank 5] high-level backend=nvshmem matches NCCL reference
+[rank 5] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.062 kernel_min=0.062 kernel_max=0.062 e2e_avg=0.431 e2e_min=0.431 e2e_max=0.431 rebalance_event_avg=0.151 rebalance_event_min=0.151 rebalance_event_max=0.151 accept_copy_avg=0.072 accept_copy_min=0.072 accept_copy_max=0.072
+[rank 1] high-level backend=nvshmem matches NCCL reference
+[rank 1] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.161 kernel_min=0.161 kernel_max=0.161 e2e_avg=0.474 e2e_min=0.474 e2e_max=0.474 rebalance_event_avg=0.254 rebalance_event_min=0.254 rebalance_event_max=0.254 accept_copy_avg=0.016 accept_copy_min=0.016 accept_copy_max=0.016
+[rank 6] high-level backend=nvshmem matches NCCL reference
+[rank 6] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.109 kernel_min=0.109 kernel_max=0.109 e2e_avg=0.498 e2e_min=0.498 e2e_max=0.498 rebalance_event_avg=0.204 rebalance_event_min=0.204 rebalance_event_max=0.204 accept_copy_avg=0.027 accept_copy_min=0.027 accept_copy_max=0.027
+[all ranks max] backend=nvshmem timing_ms kernel_filter=IntranodeTmpPostKernel|IntranodeTmpWaitKernel kernel_avg=0.171 kernel_min=0.171 kernel_max=0.171 e2e_avg=0.712 e2e_min=0.712 e2e_max=0.712 rebalance_event_avg=0.254 rebalance_event_min=0.254 rebalance_event_max=0.254 accept_copy_avg=0.082 accept_copy_min=0.082 accept_copy_max=0.082

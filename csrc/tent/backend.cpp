@@ -516,7 +516,7 @@ class TentContext {
       buffers.push_back(RemoteBuffer{
           .base = info.buffers[i].base,
           .length = info.buffers[i].length,
-      };
+      });
     }
     tent_free_segment_info(&info);
     auto [it, _] = remote_buffers_.emplace(peer_rank, std::move(buffers));

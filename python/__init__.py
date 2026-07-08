@@ -4,8 +4,6 @@ import torch  # noqa: F401
 
 try:
     from expertep_cpp import (  # type: ignore
-        ACCEPT_MOVE_COLS,
-        EXPERT_MOVE_COLS,
         Buffer,
         Config,
         EventHandle,
@@ -42,12 +40,8 @@ except ImportError as exc:  # pragma: no cover
     init_nccl = _missing_extension
     init_nvshmem = _missing_extension
     nvshmem_barrier = _missing_extension
-    EXPERT_MOVE_COLS = 13
-    ACCEPT_MOVE_COLS = 10
 
 __all__ = [
-    "ACCEPT_MOVE_COLS",
-    "EXPERT_MOVE_COLS",
     "Buffer",
     "Config",
     "EventHandle",

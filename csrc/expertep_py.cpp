@@ -238,15 +238,6 @@ class PyBuffer {
     buffer_->UnregisterBuffer(buffer_id);
   }
 
-  py::object Rebalance(
-      const torch::Tensor& expert_moves,
-      bool zero_copy,
-      py::object previous_event,
-      bool async_finish) {
-    return OptionalEventObject(buffer_->Rebalance(
-        expert_moves, zero_copy, OptionalEvent(previous_event), async_finish));
-  }
-
   py::object RebalanceExperts(
       const std::vector<torch::Tensor>& expert_weights,
       const std::vector<torch::Tensor>& tmp_expert_weights,
@@ -264,14 +255,6 @@ class PyBuffer {
         config,
         previous,
         async_finish));
-  }
-
-  py::object Accept(
-      const torch::Tensor& accept_moves,
-      py::object previous_event,
-      bool async_finish) {
-    return OptionalEventObject(buffer_->Accept(
-        accept_moves, OptionalEvent(previous_event), async_finish));
   }
 
   py::object AcceptExperts(
@@ -333,7 +316,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
       .def_readwrite(
           "max_registered_buffers",
           &expertep::Config::max_registered_buffers)
-      .def_readwrite("num_sms", &expertep::Config::num_sms);
+      .def_readwrite("num_sms", &expertep::Config::num_sms)
+      .def_readwrite("num_gpus_per_node", &expertep::Config::num_gpus_per_node);
 
   py::class_<expertep::EventHandle>(m, "EventHandle")
       .def(py::init<>())
@@ -369,13 +353,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
       .def("unregister_buffer", &PyBuffer::UnregisterBuffer)
       .def(
           "rebalance",
-          &PyBuffer::Rebalance,
-          py::arg("expert_moves"),
-          py::arg("zero_copy"),
-          py::arg("previous_event") = py::none(),
-          py::arg("async_finish") = true)
-      .def(
-          "rebalance",
           &PyBuffer::RebalanceExperts,
           py::arg("expert_weights"),
           py::arg("tmp_expert_weights"),
@@ -386,19 +363,10 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
           py::arg("async_finish") = true)
       .def(
           "accept",
-          &PyBuffer::Accept,
-          py::arg("accept_moves"),
-          py::arg("previous_event") = py::none(),
-          py::arg("async_finish") = true)
-      .def(
-          "accept",
           &PyBuffer::AcceptExperts,
           py::arg("expert_weights"),
           py::arg("tmp_expert_weights"),
           py::arg("config") = expertep::Config(),
           py::arg("previous_event") = py::none(),
           py::arg("async_finish") = true);
-
-  m.attr("EXPERT_MOVE_COLS") = expertep::kExpertMoveCols;
-  m.attr("ACCEPT_MOVE_COLS") = expertep::kAcceptMoveCols;
 }

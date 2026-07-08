@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import os
 
 import torch
@@ -8,6 +9,8 @@ import torch.distributed as dist
 import torch.multiprocessing as mp
 
 from utils import (
+    backend_needs_nccl,
+    backend_needs_nvshmem,
     expertep,
     init_dist,
     init_nccl,
@@ -28,21 +31,22 @@ def test_loop(local_rank: int, num_local_ranks: int, args: argparse.Namespace) -
     )
     try:
         backends = parse_backend_list(args.backends)
+        if len(backends) != 1:
+            raise RuntimeError(
+                "test_loop expects exactly one backend; main() is responsible "
+                "for spawning one fresh job per backend"
+            )
+        backend = backends[0]
         if rank == 0:
             print(
                 "[expertep-internode] distributed multi-node launch: "
-                f"num_nodes={args.num_nodes}, num_local_ranks={num_local_ranks}, "
-                f"num_ranks={world_size}",
+                f"backend={backend}, num_nodes={args.num_nodes}, "
+                f"num_local_ranks={num_local_ranks}, num_ranks={world_size}",
                 flush=True,
             )
-            print(
-                "[expertep-internode] testing cross-rank ring rebalance with "
-                "NVSHMEM raw path and high-level backend comparison "
-                f"backends={backends}",
-                flush=True,
-            )
-        init_nvshmem(rank, world_size, group)
-        if "nccl" in backends:
+        if backend_needs_nvshmem(backend):
+            init_nvshmem(rank, world_size, group)
+        if backend_needs_nccl(backend):
             init_nccl(rank, world_size, group)
         run_rebalance_accept_case(
             rank=rank,
@@ -143,6 +147,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    backends = parse_backend_list(args.backends)
     if args.num_nodes < 2 and not args.allow_single_node:
         raise RuntimeError(
             "test_internode.py expects multiple nodes. Set WORLD_SIZE/RANK as in "
@@ -157,7 +162,28 @@ def main() -> None:
             f"requested {args.num_processes} processes but only "
             f"{torch.cuda.device_count()} CUDA devices are visible"
         )
-    mp.spawn(test_loop, args=(args.num_processes, args), nprocs=args.num_processes)
+    base_master_port = args.master_port
+    user_tent_job_id = os.environ.get("EXPERTEP_TENT_JOB_ID")
+    user_tent_store = os.environ.get("EXPERTEP_TENT_STORE")
+    for backend_index, backend in enumerate(backends):
+        backend_args = copy.copy(args)
+        backend_args.backends = backend
+        backend_args.master_port = base_master_port + backend_index
+        os.environ["MASTER_PORT"] = str(backend_args.master_port)
+        if user_tent_job_id is None:
+            os.environ["EXPERTEP_TENT_JOB_ID"] = (
+                f"internode_{os.getpid()}_{backend}_{backend_args.master_port}"
+            )
+        if user_tent_store is None:
+            os.environ["EXPERTEP_TENT_STORE"] = (
+                f"/tmp/expertep_tent_internode_"
+                f"{os.getpid()}_{backend}_{backend_args.master_port}"
+            )
+        mp.spawn(
+            test_loop,
+            args=(backend_args.num_processes, backend_args),
+            nprocs=backend_args.num_processes,
+        )
 
 
 if __name__ == "__main__":

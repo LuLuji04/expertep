@@ -57,6 +57,8 @@ struct Config {
   size_t wave_bytes = 64ull << 20;
   size_t max_registered_buffers = 4096;
   int num_sms = 0;
+  // 0 means "single node" for backward compatibility.
+  int num_gpus_per_node = 0;
 };
 
 struct ExpertBufferInfo {
@@ -176,20 +178,6 @@ class Buffer {
       const Config& config,
       std::optional<EventHandle>& previous_event,
       bool async) = 0;
-
-  // Low-level descriptor API kept for tests and debugging.
-  virtual std::optional<EventHandle> Rebalance(
-      const torch::Tensor& expert_moves,
-      bool zero_copy,
-      const std::optional<EventHandle>& previous_event,
-      bool async) = 0;
-
-  virtual std::optional<EventHandle> Accept(
-      const torch::Tensor& accept_moves,
-      const std::optional<EventHandle>& previous_event,
-      bool async) = 0;
-
-  virtual Config Tune(const torch::Tensor& representative_moves) = 0;
 };
 
 std::unique_ptr<Buffer> CreateBuffer(

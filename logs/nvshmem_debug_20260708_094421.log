@@ -1,0 +1,90 @@
+[expertep-intranode] distributed single-node launch: backend=nvshmem, num_ranks=8, num_local_ranks=8
+[expertep-intranode] correctness stress enabled: patterns=['random'], num_layers=64, random_seed=1234
+[stress] correctness: patterns=['random'], num_layers=64, random_seed=1234, backends=['nvshmem']
+[stress] backend=nvshmem pattern=random num_layers=64 start
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=start send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_call send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=rebalance_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_returned send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_done send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=cuda_sync_done send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=correctness_pass send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=5.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=10.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=15.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=20.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=25.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=30.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=35.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=40.0 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=45.1 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=50.1 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_pending send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=55.1 timeout_s=60.0
+[stress][rank 3] backend=nvshmem pattern=random layer=0 seed=1234 stage=accept_wait_timeout send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8 elapsed_s=60.0
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 7] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 5] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 4] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 0] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 1] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=4 remote_send_moves=4 remote_recv_moves=4
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=nvshmem_barrier_done send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6
+[stress][rank 6] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=0 remote_send_moves=8 remote_recv_moves=8
+[stress][rank 2] backend=nvshmem pattern=random layer=0 seed=1234 stage=layer_barrier_enter send_moves=8 recv_moves=8 local_moves=2 remote_send_moves=6 remote_recv_moves=6

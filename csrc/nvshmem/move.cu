@@ -1,4 +1,4 @@
-#include "kernels.cuh"
+#include "move.cuh"
 
 #include <cstdint>
 
@@ -59,12 +59,14 @@ __device__ void CopyLocalBlock(char* dst, const char* src, uint64_t nbytes) {
   }
 }
 
-__global__ void IntranodeTmpPostKernel(
+__global__ void TmpPostKernel(
     const int64_t* __restrict__ expert_moves,
     int64_t num_moves,
     int64_t stride,
     const DeviceBufferEntry* __restrict__ buffer_table,
     uint64_t max_buffers,
+    uint8_t* send_buffer_base,
+    uint64_t send_buffer_nbytes,
     uint64_t* signal_base,
     uint64_t signal_stride_u64,
     uint64_t signal_epoch,
@@ -89,6 +91,8 @@ __global__ void IntranodeTmpPostKernel(
       ReadCol(expert_moves, stride, move_idx, kMoveDstOffset));
   const uint64_t nbytes =
       static_cast<uint64_t>(ReadCol(expert_moves, stride, move_idx, kMoveNbytes));
+  const uint64_t send_buffer_offset = static_cast<uint64_t>(
+      ReadCol(expert_moves, stride, move_idx, kMoveReserved1));
 
   if (src_rank < 0 || src_rank >= world_size || dst_rank < 0 ||
       dst_rank >= world_size || nbytes == 0 || src_buffer_id == 0 ||
@@ -123,9 +127,19 @@ __global__ void IntranodeTmpPostKernel(
       signal_ptr[0] = signal_value;
     }
   } else {
+    if (send_buffer_base == nullptr ||
+        send_buffer_offset > send_buffer_nbytes ||
+        nbytes > send_buffer_nbytes - send_buffer_offset) {
+      return;
+    }
+    char* send_ptr =
+        reinterpret_cast<char*>(send_buffer_base + send_buffer_offset);
+    CopyLocalBlock(send_ptr, src_ptr, nbytes);
+    __syncthreads();
+    __threadfence();
     nvshmemx_putmem_signal_nbi_block(
         dst_ptr,
-        src_ptr,
+        send_ptr,
         nbytes,
         signal_ptr,
         signal_value,
@@ -134,7 +148,7 @@ __global__ void IntranodeTmpPostKernel(
   }
 }
 
-__global__ void IntranodeTmpWaitKernel(
+__global__ void TmpWaitKernel(
     const int64_t* __restrict__ expert_moves,
     int64_t num_moves,
     int64_t stride,
@@ -163,7 +177,7 @@ __global__ void IntranodeTmpWaitKernel(
   const uint64_t signal_value =
       MoveSignalValue(expert_moves, stride, move_idx, signal_epoch);
   if (threadIdx.x == 0) {
-    nvshmem_signal_wait_until(signal_ptr, NVSHMEM_CMP_EQ, signal_value);
+    nvshmem_signal_wait_until(signal_ptr, NVSHMEM_CMP_GE, signal_value);
   }
 }
 
@@ -174,12 +188,14 @@ int GridForMoves(int64_t num_moves, int num_sms) {
 
 }  // namespace
 
-void LaunchIntranodeTmpPostKernel(
+void LaunchTmpPostKernel(
     const int64_t* expert_moves,
     int64_t num_moves,
     int64_t stride,
     const DeviceBufferEntry* buffer_table,
     uint64_t max_buffers,
+    void* send_buffer_base,
+    uint64_t send_buffer_nbytes,
     uint64_t* signal_base,
     uint64_t signal_stride_u64,
     uint64_t signal_epoch,
@@ -191,12 +207,14 @@ void LaunchIntranodeTmpPostKernel(
   if (blocks == 0) {
     return;
   }
-  IntranodeTmpPostKernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
+  TmpPostKernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
       expert_moves,
       num_moves,
       stride,
       buffer_table,
       max_buffers,
+      reinterpret_cast<uint8_t*>(send_buffer_base),
+      send_buffer_nbytes,
       signal_base,
       signal_stride_u64,
       signal_epoch,
@@ -204,7 +222,7 @@ void LaunchIntranodeTmpPostKernel(
       world_size);
 }
 
-void LaunchIntranodeTmpWaitKernel(
+void LaunchTmpWaitKernel(
     const int64_t* expert_moves,
     int64_t num_moves,
     int64_t stride,
@@ -219,7 +237,7 @@ void LaunchIntranodeTmpWaitKernel(
   if (blocks == 0) {
     return;
   }
-  IntranodeTmpWaitKernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
+  TmpWaitKernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
       expert_moves,
       num_moves,
       stride,

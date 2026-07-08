@@ -1,0 +1,307 @@
+[expertep-intranode] distributed single-node launch: num_ranks=8, num_local_ranks=8
+[expertep-intranode] testing cross-rank ring rebalance with NVSHMEM raw path and high-level backend comparison backends=['tent']
+[rank 3] building NCCL send/recv reference
+[expertep] rebalance shape: source=toy, num_local_physical_experts=4, bytes_per_rank=192, tensors=[w13=(4, 2, 3)/torch.float32, w2=(4, 3, 2)/torch.float32], num_warmups=0, num_tests=1, backends=['tent']
+[rank 0] building NCCL send/recv reference
+[rank 6] building NCCL send/recv reference
+[rank 7] building NCCL send/recv reference
+[rank 2] building NCCL send/recv reference
+[rank 5] building NCCL send/recv reference
+[rank 1] building NCCL send/recv reference
+[rank 4] building NCCL send/recv reference
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+/usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+  _warn_once(
+[rank 2] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=9.081 kernel_min=9.081 kernel_max=9.081 e2e_avg=282.173 e2e_min=282.173 e2e_max=282.173 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 1] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.557 kernel_min=0.557 kernel_max=0.557 e2e_avg=274.793 e2e_min=274.793 e2e_max=274.793 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 4] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.400 kernel_min=0.400 kernel_max=0.400 e2e_avg=370.390 e2e_min=370.390 e2e_max=370.390 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 0] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.114 kernel_min=0.114 kernel_max=0.114 e2e_avg=312.277 e2e_min=312.277 e2e_max=312.277 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 5] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.120 kernel_min=0.120 kernel_max=0.120 e2e_avg=277.502 e2e_min=277.502 e2e_max=277.502 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 3] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=1.543 kernel_min=1.543 kernel_max=1.543 e2e_avg=307.458 e2e_min=307.458 e2e_max=307.458 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 7] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.116 kernel_min=0.116 kernel_max=0.116 e2e_avg=287.706 e2e_min=287.706 e2e_max=287.706 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 6] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=0.113 kernel_min=0.113 kernel_max=0.113 e2e_avg=272.117 e2e_min=272.117 e2e_max=272.117 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[all ranks max] backend=torch_nccl_ref timing_ms kernel_filter=ncclDevKernel_SendRecv kernel_avg=9.081 kernel_min=9.081 kernel_max=9.081 e2e_avg=370.390 e2e_min=370.390 e2e_max=370.390 rebalance_event_avg=0.000 rebalance_event_min=0.000 rebalance_event_max=0.000 accept_copy_avg=0.000 accept_copy_min=0.000 accept_copy_max=0.000
+[rank 4] local_rank=4 send_to=5 recv_from=3 local_map=[16, 17, 18, 19] expected_map=[12, 13, 14, 15] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 0] local_rank=0 send_to=1 recv_from=7 local_map=[0, 1, 2, 3] expected_map=[28, 29, 30, 31] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 3] local_rank=3 send_to=4 recv_from=2 local_map=[12, 13, 14, 15] expected_map=[8, 9, 10, 11] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 7] local_rank=7 send_to=0 recv_from=6 local_map=[28, 29, 30, 31] expected_map=[24, 25, 26, 27] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 2] local_rank=2 send_to=3 recv_from=1 local_map=[8, 9, 10, 11] expected_map=[4, 5, 6, 7] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 1] local_rank=1 send_to=2 recv_from=0 local_map=[4, 5, 6, 7] expected_map=[0, 1, 2, 3] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 6] local_rank=6 send_to=7 recv_from=5 local_map=[24, 25, 26, 27] expected_map=[20, 21, 22, 23] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 5] local_rank=5 send_to=6 recv_from=4 local_map=[20, 21, 22, 23] expected_map=[16, 17, 18, 19] global_map=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] rebalance_moves=64 accept_moves=8
+[rank 4] source_before_first=16.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=12.0
+[rank 0] source_before_first=0.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=28.0
+[rank 4] warming up ExpertEP rebalance/accept
+[rank 4] benchmarking ExpertEP rebalance/accept
+[rank 0] warming up ExpertEP rebalance/accept
+[rank 0] benchmarking ExpertEP rebalance/accept
+[rank 3] source_before_first=12.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=8.0
+[rank 3] warming up ExpertEP rebalance/accept
+[rank 3] benchmarking ExpertEP rebalance/accept
+[rank 2] source_before_first=8.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=4.0
+[rank 1] source_before_first=4.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=0.0
+[rank 7] source_before_first=28.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=24.0
+[rank 6] source_before_first=24.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=20.0
+[rank 1] warming up ExpertEP rebalance/accept
+[rank 2] warming up ExpertEP rebalance/accept
+[rank 7] warming up ExpertEP rebalance/accept
+[rank 2] benchmarking ExpertEP rebalance/accept
+[rank 7] benchmarking ExpertEP rebalance/accept
+[rank 6] warming up ExpertEP rebalance/accept
+[rank 1] benchmarking ExpertEP rebalance/accept
+[rank 6] benchmarking ExpertEP rebalance/accept
+[rank 5] source_before_first=20.0 destination_before_first=-333.0 tmp_before_first=-777.0 nccl_ref_first=16.0
+[rank 5] warming up ExpertEP rebalance/accept
+[rank 5] benchmarking ExpertEP rebalance/accept
+[rank 0] tmp_after_rebalance_first=28.0
+[rank 7] tmp_after_rebalance_first=24.0
+[rank 6] tmp_after_rebalance_first=20.0
+[rank 4] tmp_after_rebalance_first=12.0
+[rank 5] tmp_after_rebalance_first=16.0
+[rank 2] tmp_after_rebalance_first=4.0
+[rank 3] tmp_after_rebalance_first=8.0
+[rank 1] tmp_after_rebalance_first=0.0
+[rank 0] tmp buffer matches NCCL reference after rebalance
+[rank 0] destination_after_accept_first=28.0
+[rank 7] tmp buffer matches NCCL reference after rebalance
+[rank 4] tmp buffer matches NCCL reference after rebalance
+[rank 6] tmp buffer matches NCCL reference after rebalance
+[rank 7] destination_after_accept_first=24.0
+[rank 4] destination_after_accept_first=12.0
+[rank 6] destination_after_accept_first=20.0
+[rank 5] tmp buffer matches NCCL reference after rebalance
+[rank 2] tmp buffer matches NCCL reference after rebalance
+[rank 5] destination_after_accept_first=16.0
+[rank 3] tmp buffer matches NCCL reference after rebalance
+[rank 2] destination_after_accept_first=4.0
+[rank 3] destination_after_accept_first=8.0
+[rank 1] tmp buffer matches NCCL reference after rebalance
+[rank 1] destination_after_accept_first=0.0
+[rank 0] ExpertEP result matches NCCL reference
+[rank 0] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.170 kernel_min=0.170 kernel_max=0.170 e2e_avg=2.464 e2e_min=2.464 e2e_max=2.464 rebalance_event_avg=2.379 rebalance_event_min=2.379 rebalance_event_max=2.379 accept_copy_avg=0.033 accept_copy_min=0.033 accept_copy_max=0.033
+[rank 7] ExpertEP result matches NCCL reference
+[rank 4] ExpertEP result matches NCCL reference
+[rank 6] ExpertEP result matches NCCL reference
+[rank 7] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.112 kernel_min=0.112 kernel_max=0.112 e2e_avg=2.345 e2e_min=2.345 e2e_max=2.345 rebalance_event_avg=2.255 rebalance_event_min=2.255 rebalance_event_max=2.255 accept_copy_avg=0.036 accept_copy_min=0.036 accept_copy_max=0.036
+[rank 4] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.282 kernel_min=0.282 kernel_max=0.282 e2e_avg=2.574 e2e_min=2.574 e2e_max=2.574 rebalance_event_avg=2.494 rebalance_event_min=2.494 rebalance_event_max=2.494 accept_copy_avg=0.033 accept_copy_min=0.033 accept_copy_max=0.033
+[rank 6] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.108 kernel_min=0.108 kernel_max=0.108 e2e_avg=2.441 e2e_min=2.441 e2e_max=2.441 rebalance_event_avg=2.340 rebalance_event_min=2.340 rebalance_event_max=2.340 accept_copy_avg=0.033 accept_copy_min=0.033 accept_copy_max=0.033
+[rank 5] ExpertEP result matches NCCL reference
+[rank 2] ExpertEP result matches NCCL reference
+[rank 5] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.143 kernel_min=0.143 kernel_max=0.143 e2e_avg=2.381 e2e_min=2.381 e2e_max=2.381 rebalance_event_avg=2.285 rebalance_event_min=2.285 rebalance_event_max=2.285 accept_copy_avg=0.042 accept_copy_min=0.042 accept_copy_max=0.042
+[rank 2] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.146 kernel_min=0.146 kernel_max=0.146 e2e_avg=2.446 e2e_min=2.446 e2e_max=2.446 rebalance_event_avg=2.355 rebalance_event_min=2.355 rebalance_event_max=2.355 accept_copy_avg=0.040 accept_copy_min=0.040 accept_copy_max=0.040
+[rank 3] ExpertEP result matches NCCL reference
+[rank 3] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.112 kernel_min=0.112 kernel_max=0.112 e2e_avg=2.490 e2e_min=2.490 e2e_max=2.490 rebalance_event_avg=2.411 rebalance_event_min=2.411 rebalance_event_max=2.411 accept_copy_avg=0.030 accept_copy_min=0.030 accept_copy_max=0.030
+[rank 1] ExpertEP result matches NCCL reference
+[rank 1] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.060 kernel_min=0.060 kernel_max=0.060 e2e_avg=2.410 e2e_min=2.410 e2e_max=2.410 rebalance_event_avg=2.313 rebalance_event_min=2.313 rebalance_event_max=2.313 accept_copy_avg=0.040 accept_copy_min=0.040 accept_copy_max=0.040
+[all ranks max] backend=expertep_raw_nvshmem timing_ms kernel_filter=NvshmemPutSignalKernel|NvshmemWaitSignalKernel|LocalAcceptKernel kernel_avg=0.282 kernel_min=0.282 kernel_max=0.282 e2e_avg=2.574 e2e_min=2.574 e2e_max=2.574 rebalance_event_avg=2.494 rebalance_event_min=2.494 rebalance_event_max=2.494 accept_copy_avg=0.042 accept_copy_min=0.042 accept_copy_max=0.042
+[rank 7] warming up high-level backend=tent
+[rank 7] benchmarking high-level backend=tent
+[rank 1] warming up high-level backend=tent
+[rank 1] benchmarking high-level backend=tent
+[rank 2] warming up high-level backend=tent
+[rank 2] benchmarking high-level backend=tent
+[rank 4] warming up high-level backend=tent
+[rank 4] benchmarking high-level backend=tent
+[rank 0] warming up high-level backend=tent
+[rank 0] benchmarking high-level backend=tent
+[rank 6] warming up high-level backend=tent
+[rank 6] benchmarking high-level backend=tent
+[rank 3] warming up high-level backend=tent
+[rank 3] benchmarking high-level backend=tent
+[rank 5] warming up high-level backend=tent
+[rank 5] benchmarking high-level backend=tent
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20260707 13:18:10.460754 35821 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+I20260707 13:18:10.460753 35823 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+I20260707 13:18:10.460749 35826 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+I20260707 13:18:10.460754 35820 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20260707 13:18:10.461195 35819 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20260707 13:18:10.461301 35825 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20260707 13:18:10.461340 35824 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+I20260707 13:18:10.461390 35822 config.cpp:78] Loaded tent config from file: /export/lyj/ep/Mooncake/mooncake-transfer-engine/tent/config/transfer-engine.json
+W20260707 13:18:33.513379 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513397 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513407 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513413 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513417 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513422 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513425 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513428 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513433 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513438 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513445 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513449 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513453 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513456 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.513461 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.513465 35822 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515913 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515930 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515938 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515945 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515951 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515955 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515959 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515964 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515969 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515972 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515978 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515981 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515986 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.515990 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.515995 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.516000 35820 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.516927 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.516947 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.516958 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.516964 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.516970 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.516976 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.516986 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.516991 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.516997 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.517001 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.517009 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.517014 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.517019 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.517023 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.517031 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.517036 35823 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.517987 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518020 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518033 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518040 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518049 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518055 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518064 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518071 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518079 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518110 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518118 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518124 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518133 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518141 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518149 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518155 35821 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518203 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518219 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518227 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518230 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518235 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518239 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518244 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518247 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518251 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518254 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518260 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518262 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518267 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518270 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518275 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518278 35819 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518335 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518353 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518360 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518364 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518368 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518373 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518376 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518380 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518384 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518388 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518391 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518395 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518400 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518404 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.518407 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.518411 35825 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.519987 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520015 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520025 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520035 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520042 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520047 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520052 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520057 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520066 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520073 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520082 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520090 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520099 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520105 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520114 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520121 35826 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520183 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520208 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520220 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520226 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520234 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520241 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520248 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520254 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520262 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520267 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520274 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520282 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520288 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520294 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W20260707 13:18:33.520300 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_0
+W20260707 13:18:33.520308 35824 transport_selector.cpp:460] RDMA device not found or ID >= 64: mlx5_2
+W0707 13:18:39.406000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35820 via signal SIGTERM
+W0707 13:18:39.407000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35821 via signal SIGTERM
+W0707 13:18:39.407000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35822 via signal SIGTERM
+W0707 13:18:39.407000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35823 via signal SIGTERM
+W0707 13:18:39.407000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35824 via signal SIGTERM
+W0707 13:18:39.408000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35825 via signal SIGTERM
+W0707 13:18:39.408000 35751 torch/multiprocessing/spawn.py:165] Terminating process 35826 via signal SIGTERM
+Traceback (most recent call last):
+  File "/export/lyj/ep/expertep/test/test_intranode.py", line 149, in <module>
+    main()
+  File "/export/lyj/ep/expertep/test/test_intranode.py", line 145, in main
+    mp.spawn(test_loop, args=(args.num_processes, args), nprocs=args.num_processes)
+  File "/usr/local/lib/python3.12/dist-packages/torch/multiprocessing/spawn.py", line 340, in spawn
+    return start_processes(fn, args, nprocs, join, daemon, start_method="spawn")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/multiprocessing/spawn.py", line 296, in start_processes
+    while not context.join():
+              ^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/multiprocessing/spawn.py", line 211, in join
+    raise ProcessRaisedException(msg, error_index, failed_process.pid)
+torch.multiprocessing.spawn.ProcessRaisedException: 
+
+-- Process 0 terminated with the following error:
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/dist-packages/torch/multiprocessing/spawn.py", line 87, in _wrap
+    fn(i, *args)
+  File "/export/lyj/ep/expertep/test/test_intranode.py", line 46, in test_loop
+    run_rebalance_accept_case(
+  File "/export/lyj/ep/expertep/test/utils.py", line 949, in run_rebalance_accept_case
+    torch.testing.assert_close(actual_tmp, expected)
+  File "/usr/local/lib/python3.12/dist-packages/torch/testing/_comparison.py", line 1600, in assert_close
+    raise error_metas[0].to_error(msg)
+AssertionError: Tensor-likes are not close!
+
+Mismatched elements: 24 / 24 (100.0%)
+Greatest absolute difference: 1030.0 at index (3, 0, 0) (up to 1e-05 allowed)
+Greatest relative difference: 36.67856979370117 at index (0, 0, 0) (up to 1.3e-06 allowed)
+

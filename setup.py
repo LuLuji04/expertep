@@ -172,8 +172,7 @@ if __name__ == "__main__":
         str(ROOT / "csrc/expertep_py.cpp"),
         str(ROOT / "csrc/nccl/backend.cpp"),
         str(ROOT / "csrc/tent/backend.cpp"),
-        str(ROOT / "csrc/nvshmem/expert_inter.cu"),
-        str(ROOT / "csrc/nvshmem/expert_intra.cu"),
+        str(ROOT / "csrc/nvshmem/move.cu"),
     ]
 
     setuptools.setup(
