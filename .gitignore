@@ -1,0 +1,21 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+*.so
+*.o
+.ninja_deps
+.ninja_log
+
+# Runtime/profiling outputs
+logs/
+*.log
+*.nsys-rep
+*.qdrep
+*.sqlite
+cufile.log

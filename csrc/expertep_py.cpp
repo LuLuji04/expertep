@@ -218,11 +218,11 @@ class PyBuffer {
         tensor.data_ptr(), TensorBytes(tensor), role, remote_writable);
   }
 
-  uint64_t RegisterTmpBuffer(
+  uint64_t RegisterRecvBuffer(
       const torch::Tensor& tensor,
       bool remote_writable) {
     CheckCudaTensor(tensor, "tensor");
-    return buffer_->RegisterTmpBuffer(
+    return buffer_->RegisterRecvBuffer(
         tensor.data_ptr(), TensorBytes(tensor), remote_writable);
   }
 
@@ -240,7 +240,6 @@ class PyBuffer {
 
   py::object RebalanceExperts(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       const torch::Tensor& old_physical_to_logical_map,
       const torch::Tensor& new_physical_to_logical_map,
       expertep::Config config,
@@ -249,7 +248,6 @@ class PyBuffer {
     auto previous = OptionalEvent(previous_event);
     return OptionalEventObject(buffer_->rebalance(
         expert_weights,
-        tmp_expert_weights,
         old_physical_to_logical_map,
         new_physical_to_logical_map,
         config,
@@ -257,15 +255,12 @@ class PyBuffer {
         async_finish));
   }
 
-  py::object AcceptExperts(
+  void AcceptExperts(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       expertep::Config config,
-      py::object previous_event,
-      bool async_finish) {
+      py::object previous_event) {
     auto previous = OptionalEvent(previous_event);
-    return OptionalEventObject(buffer_->accept(
-        expert_weights, tmp_expert_weights, config, previous, async_finish));
+    buffer_->accept(expert_weights, config, previous);
   }
 
  private:
@@ -304,6 +299,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
       .value("ACTIVE", expertep::ExpertBufferRole::kActiveExpert)
       .value("REDUNDANT", expertep::ExpertBufferRole::kRedundantExpert)
       .value("INACTIVE", expertep::ExpertBufferRole::kInactiveExpert)
+      .value("RECV", expertep::ExpertBufferRole::kRecv)
       .value("TMP", expertep::ExpertBufferRole::kTmp);
 
   py::class_<expertep::Config>(m, "Config")
@@ -345,8 +341,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
           py::arg("role"),
           py::arg("remote_writable") = true)
       .def(
-          "register_tmp_buffer",
-          &PyBuffer::RegisterTmpBuffer,
+          "register_recv_buffer",
+          &PyBuffer::RegisterRecvBuffer,
           py::arg("tensor"),
           py::arg("remote_writable") = true)
       .def("register_signal_buffer", &PyBuffer::RegisterSignalBuffer)
@@ -355,7 +351,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
           "rebalance",
           &PyBuffer::RebalanceExperts,
           py::arg("expert_weights"),
-          py::arg("tmp_expert_weights"),
           py::arg("old_physical_to_logical_map"),
           py::arg("new_physical_to_logical_map"),
           py::arg("config") = expertep::Config(),
@@ -365,8 +360,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
           "accept",
           &PyBuffer::AcceptExperts,
           py::arg("expert_weights"),
-          py::arg("tmp_expert_weights"),
           py::arg("config") = expertep::Config(),
-          py::arg("previous_event") = py::none(),
-          py::arg("async_finish") = true);
+          py::arg("previous_event") = py::none());
 }

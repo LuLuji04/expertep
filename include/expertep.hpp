@@ -16,7 +16,8 @@ enum class ExpertBufferRole : uint32_t {
   kActiveExpert = 0,
   kRedundantExpert = 1,
   kInactiveExpert = 2,
-  kTmp = 3,
+  kRecv = 3,
+  kTmp = kRecv,
 };
 
 constexpr int64_t kExpertMoveCols = 13;
@@ -144,7 +145,7 @@ class Buffer {
       ExpertBufferRole role,
       bool remote_writable) = 0;
 
-  virtual uint64_t RegisterTmpBuffer(
+  virtual uint64_t RegisterRecvBuffer(
       void* ptr,
       size_t nbytes,
       bool remote_writable) = 0;
@@ -153,31 +154,30 @@ class Buffer {
 
   virtual void UnregisterBuffer(uint64_t buffer_id) = 0;
 
-  // High-level tmp-buffer EPLB API.
+  // High-level recv-buffer EPLB API.
   //
-  // expert_weights and tmp_expert_weights are one layer's local expert tensors.
-  // Each tensor must have shape [num_local_physical_experts, ...], and the two
-  // vectors must have matching shapes, dtypes, and tensor count.
+  // expert_weights are one layer's local expert tensors. Each tensor must have
+  // shape [num_local_physical_experts, ...]. The Buffer owns matching internal
+  // recv buffers used to stage the target distribution before accept commits it
+  // back to expert_weights.
   //
   // old/new_physical_to_logical_map describe the full layer distribution with
   // shape [world_size * num_local_physical_experts]. rebalance writes the target
-  // distribution for this rank into tmp_expert_weights.
+  // distribution for this rank into the internal recv buffers.
   virtual std::optional<EventHandle> rebalance(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       const torch::Tensor& old_physical_to_logical_map,
       const torch::Tensor& new_physical_to_logical_map,
       const Config& config,
       std::optional<EventHandle>& previous_event,
       bool async) = 0;
 
-  // Commit tmp-buffer results back into the real expert weights.
-  virtual std::optional<EventHandle> accept(
+  // Commit recv-buffer results back into the real expert weights. This call is
+  // synchronous with respect to the enqueued accept work.
+  virtual void accept(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       const Config& config,
-      std::optional<EventHandle>& previous_event,
-      bool async) = 0;
+      std::optional<EventHandle>& previous_event) = 0;
 };
 
 std::unique_ptr<Buffer> CreateBuffer(

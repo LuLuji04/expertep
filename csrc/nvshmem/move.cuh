@@ -22,6 +22,7 @@ void LaunchTmpPostKernel(
     int rank,
     int world_size,
     int num_sms,
+    int debug_move_limit,
     cudaStream_t stream);
 
 void LaunchTmpWaitKernel(
@@ -34,6 +35,7 @@ void LaunchTmpWaitKernel(
     int rank,
     int world_size,
     int num_sms,
+    int debug_move_limit,
     cudaStream_t stream);
 
 }  // namespace expertep

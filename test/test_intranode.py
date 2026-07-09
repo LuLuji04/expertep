@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import copy
 import os
+from datetime import datetime
+from pathlib import Path
 
 import torch
 import torch.distributed as dist
@@ -13,6 +15,7 @@ from utils import (
     backend_needs_nvshmem,
     expertep,
     init_dist,
+    init_timing_csv,
     init_nccl,
     init_nvshmem,
     parse_backend_list,
@@ -68,10 +71,13 @@ def test_loop(local_rank: int, num_local_ranks: int, args: argparse.Namespace) -
             num_warmups=args.num_warmups,
             num_tests=args.num_tests,
             backends=backends,
+            benchmark_patterns=args.benchmark_patterns,
             coverage_patterns=coverage_patterns,
             coverage_num_layers=args.num_coverage_layers,
             coverage_random_seed=args.coverage_random_seed,
             include_torch_sendrecv_ref=args.include_sendrecv_baseline,
+            csv_path=args.csv_path,
+            csv_timestamp=args.csv_timestamp,
         )
         dist.barrier(group=group)
     finally:
@@ -132,8 +138,16 @@ def parse_args() -> argparse.Namespace:
         "--coverage-patterns",
         default="random",
         help=(
-            "comma-separated correctness stress patterns to run before the ring "
+            "comma-separated correctness stress patterns to run before the "
             "benchmark: ring,all_to_all,random; set empty string to skip"
+        ),
+    )
+    parser.add_argument(
+        "--benchmark-patterns",
+        default="ring,all_to_all,random",
+        help=(
+            "comma-separated benchmark patterns to time after correctness "
+            "stress: ring,all_to_all,random; set empty string to skip timing"
         ),
     )
     parser.add_argument(
@@ -157,6 +171,19 @@ def parse_args() -> argparse.Namespace:
         help="skip the PyTorch batch_isend_irecv send/recv performance baseline",
     )
     parser.add_argument(
+        "--csv-dir",
+        default="logs/csv",
+        help=(
+            "directory for timing CSV output; relative paths are resolved from "
+            "the expertep repo root"
+        ),
+    )
+    parser.add_argument(
+        "--no-csv",
+        action="store_true",
+        help="disable timing CSV output",
+    )
+    parser.add_argument(
         "--master-addr",
         default=os.getenv("MASTER_ADDR", "127.0.0.1"),
         help="distributed master address",
@@ -173,6 +200,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     backends = parse_backend_list(args.backends)
+    args.benchmark_patterns = parse_pattern_list(args.benchmark_patterns)
     if args.num_processes is None:
         args.num_processes = torch.cuda.device_count()
     if args.num_processes <= 0:
@@ -184,6 +212,29 @@ def main() -> None:
         )
     if args.num_coverage_layers < 0:
         raise RuntimeError("num-coverage-layers must be >= 0")
+    repo_root = Path(__file__).resolve().parents[1]
+    args.csv_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if args.no_csv:
+        args.csv_path = None
+    else:
+        csv_dir = Path(args.csv_dir)
+        if not csv_dir.is_absolute():
+            csv_dir = repo_root / csv_dir
+        args.csv_path = str(csv_dir / f"intranode_timing_{args.csv_timestamp}.csv")
+        init_timing_csv(args.csv_path)
+        print(
+            f"[expertep-intranode] timing csv: {args.csv_path}",
+            flush=True,
+        )
+    print(
+        "[expertep-intranode] default test config: "
+        f"backends={backends}, coverage_patterns={parse_pattern_list(args.coverage_patterns)}, "
+        f"benchmark_patterns={args.benchmark_patterns}, "
+        f"coverage_layers={args.num_coverage_layers}, "
+        f"num_warmups={args.num_warmups}, num_tests={args.num_tests}, "
+        f"sendrecv_baseline={not args.skip_sendrecv_baseline}",
+        flush=True,
+    )
     os.environ["MASTER_ADDR"] = args.master_addr
     os.environ["MASTER_PORT"] = str(args.master_port)
     user_tent_job_id = os.environ.get("EXPERTEP_TENT_JOB_ID")

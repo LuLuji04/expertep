@@ -2,7 +2,7 @@
 
 #include "backend_common.hpp"
 #include "nccl/backend.hpp"
-#include "nvshmem/move.cuh"
+#include "nvshmem/backend.hpp"
 #include "tent/backend.hpp"
 
 #include <ATen/ATen.h>
@@ -12,9 +12,12 @@
 #include <nvshmemx.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <iostream>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -56,6 +59,26 @@ void CheckCuda(cudaError_t status, const char* context) {
         std::string(context) + ": " + cudaGetErrorString(status));
   }
 }
+
+bool DebugEnabledForRank(int rank) {
+  const char* enabled = std::getenv("EXPERTEP_DEBUG");
+  if (enabled == nullptr || std::string(enabled) == "0") {
+    return false;
+  }
+  const char* rank_filter = std::getenv("EXPERTEP_DEBUG_RANK");
+  if (rank_filter == nullptr || rank_filter[0] == '\0') {
+    return true;
+  }
+  return std::atoi(rank_filter) == rank;
+}
+
+#define EXPERTEP_DLOG(rank, message)                                      \
+  do {                                                                    \
+    if (DebugEnabledForRank(rank)) {                                      \
+      std::cerr << "[expertep][rank " << (rank) << "] " << message        \
+                << std::endl;                                             \
+    }                                                                     \
+  } while (0)
 
 void StreamWaitStream(cudaStream_t dst, cudaStream_t src, const char* label) {
   if (dst == src) {
@@ -227,6 +250,7 @@ class ExpertEpBuffer final : public Buffer {
       }
       cudaStreamSynchronize(comm_stream_);
     }
+    ReleaseRecvBuffers();
     if (owns_signal_buffer_ && signal_base_ != nullptr) {
       nvshmem_free(signal_base_);
       signal_base_ = nullptr;
@@ -251,17 +275,17 @@ class ExpertEpBuffer final : public Buffer {
       size_t nbytes,
       ExpertBufferRole role,
       bool remote_writable) override {
-    if (role == ExpertBufferRole::kTmp) {
-      throw std::invalid_argument("expert buffer cannot use tmp role");
+    if (role == ExpertBufferRole::kRecv) {
+      throw std::invalid_argument("expert buffer cannot use recv role");
     }
     return RegisterBuffer(ptr, nbytes, role, remote_writable);
   }
 
-  uint64_t RegisterTmpBuffer(
+  uint64_t RegisterRecvBuffer(
       void* ptr,
       size_t nbytes,
       bool remote_writable) override {
-    return RegisterBuffer(ptr, nbytes, ExpertBufferRole::kTmp, remote_writable);
+    return RegisterBuffer(ptr, nbytes, ExpertBufferRole::kRecv, remote_writable);
   }
 
   void RegisterSignalBuffer(void* ptr, size_t nbytes) override {
@@ -311,7 +335,6 @@ class ExpertEpBuffer final : public Buffer {
 
   std::optional<EventHandle> rebalance(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       const torch::Tensor& old_physical_to_logical_map,
       const torch::Tensor& new_physical_to_logical_map,
       const Config& config,
@@ -319,42 +342,71 @@ class ExpertEpBuffer final : public Buffer {
       bool async) override {
     ScopedConfig scoped_config(default_config_, config);
     const int64_t num_local_physical_experts =
-        ValidateExpertTensorLists(expert_weights, tmp_expert_weights);
+        ValidateExpertTensorList(expert_weights);
     const torch::Tensor old_map =
         MapToCpuInt64(old_physical_to_logical_map, "old_physical_to_logical_map");
     const torch::Tensor new_map =
         MapToCpuInt64(new_physical_to_logical_map, "new_physical_to_logical_map");
     ValidateDistributionMaps(old_map, new_map, num_local_physical_experts);
+    EnsureRecvBuffers(expert_weights);
 
     std::vector<uint64_t> expert_buffer_ids;
-    std::vector<uint64_t> tmp_buffer_ids;
+    std::vector<uint64_t> recv_buffer_ids;
     std::vector<size_t> bytes_per_expert;
     expert_buffer_ids.reserve(expert_weights.size());
-    tmp_buffer_ids.reserve(tmp_expert_weights.size());
+    recv_buffer_ids.reserve(recv_buffers_.size());
     bytes_per_expert.reserve(expert_weights.size());
     for (size_t i = 0; i < expert_weights.size(); ++i) {
       expert_buffer_ids.push_back(RegisterTensorBuffer(
           expert_weights[i], ExpertBufferRole::kActiveExpert, false));
-      tmp_buffer_ids.push_back(
-          RegisterTensorBuffer(tmp_expert_weights[i], ExpertBufferRole::kTmp, true));
+      recv_buffer_ids.push_back(
+          RegisterTensorBuffer(recv_buffers_[i], ExpertBufferRole::kRecv, true));
       bytes_per_expert.push_back(
           TensorBytes(expert_weights[i]) /
           static_cast<size_t>(num_local_physical_experts));
     }
 
     size_t send_buffer_bytes = 0;
-    const bool use_tmp_backend = UseTmp();
+    const bool use_nvshmem_backend = UseNvshmem();
     const torch::Tensor expert_moves_cpu = BuildDistributionExpertMoves(
         old_map,
         new_map,
         expert_buffer_ids,
-        tmp_buffer_ids,
+        recv_buffer_ids,
         bytes_per_expert,
         num_local_physical_experts,
-        use_tmp_backend ? &send_buffer_bytes : nullptr);
+        use_nvshmem_backend ? &send_buffer_bytes : nullptr);
     const auto expert_moves_host = ParseExpertMoves(expert_moves_cpu);
+    size_t local_moves = 0;
+    size_t remote_send_moves = 0;
+    size_t remote_recv_moves = 0;
+    size_t total_remote_bytes = 0;
+    for (const auto& move : expert_moves_host) {
+      if (move.src_rank == rank_ && move.dst_rank == rank_) {
+        ++local_moves;
+      } else {
+        if (move.src_rank == rank_) {
+          ++remote_send_moves;
+          total_remote_bytes += move.nbytes;
+        }
+        if (move.dst_rank == rank_) {
+          ++remote_recv_moves;
+        }
+      }
+    }
+    EXPERTEP_DLOG(
+        rank_,
+        "rebalance enter method=" << default_config_.method
+                                  << " async=" << async
+                                  << " moves=" << expert_moves_host.size()
+                                  << " local=" << local_moves
+                                  << " remote_send=" << remote_send_moves
+                                  << " remote_recv=" << remote_recv_moves
+                                  << " remote_send_bytes=" << total_remote_bytes
+                                  << " send_buffer_bytes=" << send_buffer_bytes);
 
     if (previous_event.has_value() && previous_event->Event() != nullptr) {
+      EXPERTEP_DLOG(rank_, "rebalance wait previous event on comm stream");
       CheckCuda(
           cudaStreamWaitEvent(comm_stream_, previous_event->Event(), 0),
           "cudaStreamWaitEvent(rebalance previous)");
@@ -362,6 +414,7 @@ class ExpertEpBuffer final : public Buffer {
     cudaStream_t current_stream = at::cuda::getCurrentCUDAStream().stream();
 
     if (UseNccl()) {
+      EXPERTEP_DLOG(rank_, "rebalance dispatch nccl");
       StreamWaitStream(
           comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
       EventHandle event = nccl_backend::Rebalance(
@@ -373,6 +426,7 @@ class ExpertEpBuffer final : public Buffer {
       return std::nullopt;
     }
     if (UseTent()) {
+      EXPERTEP_DLOG(rank_, "rebalance dispatch tent");
       StreamWaitStream(
           comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
       EventHandle event = tent_backend::Rebalance(
@@ -384,129 +438,119 @@ class ExpertEpBuffer final : public Buffer {
       return std::nullopt;
     }
 
-    const torch::Tensor expert_moves = expert_moves_cpu.to(
-        torch::TensorOptions()
-            .dtype(torch::kInt64)
-            .device(torch::kCUDA, at::cuda::current_device()),
-        /*non_blocking=*/true,
-        /*copy=*/true);
-    EnsureSignalCapacity(static_cast<size_t>(expert_moves.size(0)));
-    StreamWaitStream(
-        comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
-    torch::Tensor& send_buffer = EnsureSendBufferCapacity(send_buffer_bytes);
-    EventHandle post_event =
-        EnqueueTmpRebalance(
-            expert_moves,
-            send_buffer,
-            send_buffer_bytes,
-            comm_stream_);
-    if (async) {
-      return post_event;
+    if (use_nvshmem_backend) {
+      EXPERTEP_DLOG(
+          rank_,
+          "rebalance dispatch nvshmem recv wait_for_remote=" << (!async));
+      const torch::Tensor expert_moves = expert_moves_cpu.to(
+          torch::TensorOptions()
+              .dtype(torch::kInt64)
+              .device(torch::kCUDA, at::cuda::current_device()),
+          /*non_blocking=*/true,
+          /*copy=*/true);
+      EnsureSignalCapacity(static_cast<size_t>(expert_moves.size(0)));
+      StreamWaitStream(
+          comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
+      torch::Tensor& send_buffer = EnsureSendBufferCapacity(send_buffer_bytes);
+      EventHandle post_event =
+          nvshmem_backend::Rebalance(
+              expert_moves,
+              device_buffer_table_,
+              max_registered_buffers_,
+              send_buffer,
+              signal_base_,
+              signal_stride_u64_,
+              NextSignalEpoch(expert_moves.size(0)),
+              rank_,
+              world_size_,
+              default_config_.num_sms,
+              !async,
+              comm_stream_);
+      if (send_buffer_bytes > 0) {
+        send_buffer_needs_quiet_ = true;
+        EXPERTEP_DLOG(rank_, "rebalance marked send buffer dirty");
+      }
+      if (async) {
+        EXPERTEP_DLOG(rank_, "rebalance return async event");
+        return post_event;
+      }
+      post_event.Wait();
+      EXPERTEP_DLOG(rank_, "rebalance synchronous wait complete");
+      return std::nullopt;
     }
-    cudaStream_t wait_stream = at::cuda::getCurrentCUDAStream().stream();
-    CheckCuda(
-        cudaStreamWaitEvent(wait_stream, post_event.Event(), 0),
-        "cudaStreamWaitEvent(rebalance post)");
-    EventHandle ready_event = EnqueueTmpWait(
-        expert_moves, post_event.SignalEpoch(), wait_stream);
-    ready_event.Wait();
-    return std::nullopt;
+
+    throw std::invalid_argument(
+        "unsupported ExpertEP rebalance method: " + default_config_.method);
   }
 
-  std::optional<EventHandle> accept(
+  void accept(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights,
       const Config& config,
-      std::optional<EventHandle>& previous_event,
-      bool async) override {
-    ValidateExpertTensorLists(expert_weights, tmp_expert_weights);
+      std::optional<EventHandle>& previous_event) override {
     ScopedConfig scoped_config(default_config_, config);
+    ValidateExpertTensorList(expert_weights);
+    EnsureRecvBuffers(expert_weights);
+    const bool use_nvshmem_backend = UseNvshmem();
     cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
     const bool has_previous_event =
         previous_event.has_value() && previous_event->Event() != nullptr;
+    EXPERTEP_DLOG(
+        rank_,
+        "accept enter method=" << default_config_.method
+                               << " has_previous_event=" << has_previous_event
+                               << " quiet_send_buffer="
+                               << send_buffer_needs_quiet_);
     if (previous_event.has_value() && previous_event->Event() != nullptr) {
+      EXPERTEP_DLOG(rank_, "accept wait previous event on current stream");
       CheckCuda(
           cudaStreamWaitEvent(stream, previous_event->Event(), 0),
           "cudaStreamWaitEvent(accept previous)");
     }
 
     if (UseNccl()) {
+      EXPERTEP_DLOG(rank_, "accept dispatch nccl");
       EventHandle event =
-          nccl_backend::Accept(ResolveAcceptCopies(expert_weights, tmp_expert_weights), stream);
-      if (async) {
-        return event;
-      }
+          nccl_backend::Accept(ResolveAcceptCopies(expert_weights, recv_buffers_), stream);
       event.Wait();
-      return std::nullopt;
+      EXPERTEP_DLOG(rank_, "accept nccl complete");
+      return;
     }
     if (UseTent()) {
+      EXPERTEP_DLOG(rank_, "accept dispatch tent");
       EventHandle event =
-          tent_backend::Accept(ResolveAcceptCopies(expert_weights, tmp_expert_weights), stream);
-      if (async) {
-        return event;
-      }
+          tent_backend::Accept(ResolveAcceptCopies(expert_weights, recv_buffers_), stream);
       event.Wait();
-      return std::nullopt;
+      EXPERTEP_DLOG(rank_, "accept tent complete");
+      return;
     }
-
-    cudaEvent_t start_event = nullptr;
-    cudaEvent_t done_event = nullptr;
-    CheckCuda(cudaEventCreateWithFlags(&start_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(accept start)");
-    CheckCuda(cudaEventCreateWithFlags(&done_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(accept done)");
-    CheckCuda(cudaEventRecord(start_event, stream), "cudaEventRecord(accept start)");
-
-    if (send_buffer_needs_quiet_) {
-      if (!has_previous_event) {
-        CheckCuda(
-            cudaStreamSynchronize(comm_stream_),
-            "cudaStreamSynchronize(tmp rebalance before quiet)");
-      }
-      nvshmemx_quiet_on_stream(stream);
-      send_buffer_needs_quiet_ = false;
-    }
-
-    if (previous_event.has_value() && previous_event->HasExpertMoves()) {
-      if (signal_base_ == nullptr || signal_stride_u64_ == 0) {
-        throw std::runtime_error("signal buffer is not initialized");
-      }
-      const torch::Tensor& expert_moves = previous_event->ExpertMoves();
-      if (!expert_moves.is_cuda()) {
-        throw std::invalid_argument("rebalance expert_moves must be CUDA");
-      }
-      LaunchTmpWaitKernel(
-          expert_moves.data_ptr<int64_t>(),
-          expert_moves.size(0),
-          expert_moves.stride(0),
+    if (use_nvshmem_backend) {
+      const bool quiet_send_buffer = send_buffer_needs_quiet_;
+      EXPERTEP_DLOG(
+          rank_,
+          "accept dispatch nvshmem recv quiet=" << quiet_send_buffer);
+      EventHandle event = nvshmem_backend::Accept(
+          ResolveAcceptCopies(expert_weights, recv_buffers_),
+          previous_event.has_value() ? &(*previous_event) : nullptr,
           signal_base_,
           signal_stride_u64_,
-          previous_event->SignalEpoch(),
           rank_,
           world_size_,
           default_config_.num_sms,
+          quiet_send_buffer,
+          has_previous_event,
+          comm_stream_,
           stream);
-      CheckCuda(cudaGetLastError(), "LaunchTmpWaitKernel");
+      if (quiet_send_buffer) {
+        send_buffer_needs_quiet_ = false;
+        EXPERTEP_DLOG(rank_, "accept cleared send buffer dirty flag");
+      }
+      event.Wait();
+      EXPERTEP_DLOG(rank_, "accept nvshmem recv complete");
+      return;
     }
 
-    for (size_t i = 0; i < expert_weights.size(); ++i) {
-      CheckCuda(
-          cudaMemcpyAsync(
-              expert_weights[i].data_ptr(),
-              tmp_expert_weights[i].data_ptr(),
-              TensorBytes(expert_weights[i]),
-              cudaMemcpyDeviceToDevice,
-              stream),
-          "cudaMemcpyAsync(distribution accept)");
-    }
-
-    CheckCuda(cudaEventRecord(done_event, stream), "cudaEventRecord(accept done)");
-    EventHandle event(start_event, done_event);
-    if (async) {
-      return event;
-    }
-    event.Wait();
-    return std::nullopt;
+    throw std::invalid_argument(
+        "unsupported ExpertEP accept method: " + default_config_.method);
   }
 
  private:
@@ -547,6 +591,86 @@ class ExpertEpBuffer final : public Buffer {
     return send_buffer_;
   }
 
+  torch::Tensor AllocateRecvBufferLike(const torch::Tensor& reference) const {
+    if (UseNvshmem()) {
+      void* ptr = nvshmem_malloc(TensorBytes(reference));
+      if (ptr == nullptr) {
+        throw std::runtime_error(
+            "nvshmem_malloc failed while allocating ExpertEP recv buffer");
+      }
+      return at::from_blob(
+          ptr,
+          reference.sizes().vec(),
+          [](void* data) {
+            if (data != nullptr) {
+              nvshmem_free(data);
+            }
+          },
+          reference.options());
+    }
+    return at::empty(reference.sizes(), reference.options());
+  }
+
+  static bool TensorMatchesReference(
+      const torch::Tensor& tensor,
+      const torch::Tensor& reference) {
+    return tensor.defined() && tensor.is_cuda() && tensor.is_contiguous() &&
+           tensor.device() == reference.device() &&
+           tensor.scalar_type() == reference.scalar_type() &&
+           tensor.sizes() == reference.sizes();
+  }
+
+  void ReleaseRecvBuffers() {
+    if (!recv_buffer_ids_.empty()) {
+      CheckCuda(
+          cudaStreamSynchronize(comm_stream_),
+          "cudaStreamSynchronize(before recv buffer release)");
+    }
+    for (const uint64_t buffer_id : recv_buffer_ids_) {
+      UnregisterBuffer(buffer_id);
+    }
+    recv_buffer_ids_.clear();
+    recv_buffers_.clear();
+    recv_buffers_use_nvshmem_ = false;
+  }
+
+  void EnsureRecvBuffers(const std::vector<torch::Tensor>& expert_weights) {
+    if (recv_buffers_.empty()) {
+      recv_buffers_.reserve(expert_weights.size());
+      recv_buffer_ids_.reserve(expert_weights.size());
+      recv_buffers_use_nvshmem_ = UseNvshmem();
+      for (const auto& expert_weight : expert_weights) {
+        recv_buffers_.push_back(AllocateRecvBufferLike(expert_weight));
+        recv_buffer_ids_.push_back(RegisterTensorBuffer(
+            recv_buffers_.back(), ExpertBufferRole::kRecv, true));
+      }
+      EXPERTEP_DLOG(
+          rank_,
+          "recv buffers ready count=" << recv_buffers_.size()
+                                      << " nvshmem="
+                                      << recv_buffers_use_nvshmem_);
+      return;
+    }
+
+    if (recv_buffers_.size() != expert_weights.size()) {
+      throw std::invalid_argument(
+          "expert tensor count changed after recv buffer initialization; "
+          "create a new Buffer for a different layout");
+    }
+    if (recv_buffers_use_nvshmem_ != UseNvshmem()) {
+      throw std::invalid_argument(
+          "backend allocator changed after recv buffer initialization; "
+          "create a new Buffer for a different backend");
+    }
+    for (size_t i = 0; i < expert_weights.size(); ++i) {
+      if (!TensorMatchesReference(recv_buffers_[i], expert_weights[i])) {
+        throw std::invalid_argument(
+            "expert tensor shape, dtype, or device changed after recv buffer "
+            "initialization; create a new Buffer for a different layout");
+      }
+    }
+  }
+
   static void CheckCudaContiguousTensor(
       const torch::Tensor& tensor,
       const char* name) {
@@ -580,15 +704,10 @@ class ExpertEpBuffer final : public Buffer {
     return cpu_tensor;
   }
 
-  static int64_t ValidateExpertTensorLists(
-      const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights) {
+  static int64_t ValidateExpertTensorList(
+      const std::vector<torch::Tensor>& expert_weights) {
     if (expert_weights.empty()) {
       throw std::invalid_argument("expert_weights must be non-empty");
-    }
-    if (expert_weights.size() != tmp_expert_weights.size()) {
-      throw std::invalid_argument(
-          "expert_weights and tmp_expert_weights must have the same length");
     }
 
     CheckCudaContiguousTensor(expert_weights[0], "expert_weights[0]");
@@ -601,16 +720,8 @@ class ExpertEpBuffer final : public Buffer {
 
     for (size_t i = 0; i < expert_weights.size(); ++i) {
       CheckCudaContiguousTensor(expert_weights[i], "expert_weights");
-      CheckCudaContiguousTensor(tmp_expert_weights[i], "tmp_expert_weights");
-      if (expert_weights[i].device() != device ||
-          tmp_expert_weights[i].device() != device) {
+      if (expert_weights[i].device() != device) {
         throw std::invalid_argument("all expert tensors must be on one device");
-      }
-      if (expert_weights[i].scalar_type() != tmp_expert_weights[i].scalar_type()) {
-        throw std::invalid_argument("expert/tmp tensor dtypes must match");
-      }
-      if (expert_weights[i].sizes() != tmp_expert_weights[i].sizes()) {
-        throw std::invalid_argument("expert/tmp tensor shapes must match");
       }
       if (expert_weights[i].dim() < 1 ||
           expert_weights[i].size(0) != num_local_physical_experts) {
@@ -865,7 +976,7 @@ class ExpertEpBuffer final : public Buffer {
       const torch::Tensor& old_map,
       const torch::Tensor& new_map,
       const std::vector<uint64_t>& expert_buffer_ids,
-      const std::vector<uint64_t>& tmp_buffer_ids,
+      const std::vector<uint64_t>& recv_buffer_ids,
       const std::vector<size_t>& bytes_per_expert,
       int64_t num_local_physical_experts,
       size_t* send_buffer_bytes) const {
@@ -912,7 +1023,7 @@ class ExpertEpBuffer final : public Buffer {
         row[kMoveTensorKind] = tensor_kind;
         row[kMoveSrcBufferId] =
             static_cast<int64_t>(expert_buffer_ids[tensor_kind]);
-        row[kMoveDstBufferId] = static_cast<int64_t>(tmp_buffer_ids[tensor_kind]);
+        row[kMoveDstBufferId] = static_cast<int64_t>(recv_buffer_ids[tensor_kind]);
         row[kMoveSrcOffset] = static_cast<int64_t>(
             static_cast<size_t>(src_local) * nbytes);
         row[kMoveDstOffset] = static_cast<int64_t>(
@@ -968,101 +1079,6 @@ class ExpertEpBuffer final : public Buffer {
     owns_signal_buffer_ = true;
     SetSignalBuffer(ptr, required_u64 * sizeof(uint64_t));
     nvshmem_barrier_all();
-  }
-
-  EventHandle EnqueueTmpRebalance(
-      const torch::Tensor& expert_moves,
-      const torch::Tensor& send_buffer,
-      size_t send_buffer_bytes_used,
-      cudaStream_t stream) {
-    if (!UseTmp()) {
-      throw std::invalid_argument(
-          "distribution-level rebalance currently supports only "
-          "method=auto, method=nvshmem, method=nvshmem_tmp, "
-          "method=intranode, or method=intranode_tmp");
-    }
-    if (signal_base_ == nullptr || signal_stride_u64_ == 0) {
-      throw std::runtime_error("signal buffer is not initialized");
-    }
-    if (static_cast<uint64_t>(expert_moves.size(0)) > signal_stride_u64_) {
-      throw std::out_of_range(
-          "expert_moves rows exceed per-rank-pair signal buffer stride");
-    }
-
-    cudaEvent_t start_event = nullptr;
-    cudaEvent_t done_event = nullptr;
-    CheckCuda(cudaEventCreateWithFlags(&start_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(tmp rebalance start)");
-    CheckCuda(cudaEventCreateWithFlags(&done_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(tmp rebalance done)");
-    CheckCuda(
-        cudaEventRecord(start_event, stream),
-        "cudaEventRecord(tmp rebalance start)");
-
-    const uint64_t signal_epoch = NextSignalEpoch(expert_moves.size(0));
-    void* send_buffer_ptr = nullptr;
-    uint64_t send_buffer_nbytes = 0;
-    if (send_buffer.defined() && send_buffer.numel() > 0) {
-      send_buffer_ptr = send_buffer.data_ptr();
-      send_buffer_nbytes =
-          static_cast<uint64_t>(TensorBytes(send_buffer));
-    }
-    LaunchTmpPostKernel(
-        expert_moves.data_ptr<int64_t>(),
-        expert_moves.size(0),
-        expert_moves.stride(0),
-        device_buffer_table_,
-        max_registered_buffers_,
-        send_buffer_ptr,
-        send_buffer_nbytes,
-        signal_base_,
-        signal_stride_u64_,
-        signal_epoch,
-        rank_,
-        world_size_,
-        default_config_.num_sms,
-        stream);
-    CheckCuda(cudaGetLastError(), "LaunchTmpPostKernel");
-
-    CheckCuda(
-        cudaEventRecord(done_event, stream),
-        "cudaEventRecord(tmp rebalance done)");
-    if (send_buffer_bytes_used > 0) {
-      // The post kernel can finish before remote DMA has stopped reading this slot.
-      send_buffer_needs_quiet_ = true;
-    }
-    return EventHandle(start_event, done_event, expert_moves, signal_epoch);
-  }
-
-  EventHandle EnqueueTmpWait(
-      const torch::Tensor& expert_moves,
-      uint64_t signal_epoch,
-      cudaStream_t stream) {
-    cudaEvent_t start_event = nullptr;
-    cudaEvent_t done_event = nullptr;
-    CheckCuda(cudaEventCreateWithFlags(&start_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(tmp wait start)");
-    CheckCuda(cudaEventCreateWithFlags(&done_event, cudaEventDefault),
-              "cudaEventCreateWithFlags(tmp wait done)");
-    CheckCuda(
-        cudaEventRecord(start_event, stream),
-        "cudaEventRecord(tmp wait start)");
-    LaunchTmpWaitKernel(
-        expert_moves.data_ptr<int64_t>(),
-        expert_moves.size(0),
-        expert_moves.stride(0),
-        signal_base_,
-        signal_stride_u64_,
-        signal_epoch,
-        rank_,
-        world_size_,
-        default_config_.num_sms,
-        stream);
-    CheckCuda(cudaGetLastError(), "LaunchTmpWaitKernel");
-    CheckCuda(
-        cudaEventRecord(done_event, stream),
-        "cudaEventRecord(tmp wait done)");
-    return EventHandle(start_event, done_event, {expert_moves});
   }
 
   uint64_t RegisterBuffer(
@@ -1148,7 +1164,7 @@ class ExpertEpBuffer final : public Buffer {
       if (move.src_rank == rank_) {
         const auto& src = Lookup(move.src_expert_buffer_id);
         ValidateRange(src, move.src_offset, move.nbytes);
-        if (src.role == ExpertBufferRole::kTmp) {
+        if (src.role == ExpertBufferRole::kRecv) {
           throw std::invalid_argument("move source must be expert buffer");
         }
         src_ptr =
@@ -1157,8 +1173,9 @@ class ExpertEpBuffer final : public Buffer {
       if (move.dst_rank == rank_) {
         const auto& dst = Lookup(move.dst_buffer_id);
         ValidateRange(dst, move.dst_offset, move.nbytes);
-        if (dst.role != ExpertBufferRole::kTmp) {
-          throw std::invalid_argument("tmp rebalance destination must be tmp");
+        if (dst.role != ExpertBufferRole::kRecv) {
+          throw std::invalid_argument(
+              "rebalance destination must be recv buffer");
         }
         dst_ptr = reinterpret_cast<void*>(dst.local_addr + move.dst_offset);
       }
@@ -1181,12 +1198,12 @@ class ExpertEpBuffer final : public Buffer {
 
   static std::vector<ResolvedLocalCopy> ResolveAcceptCopies(
       const std::vector<torch::Tensor>& expert_weights,
-      const std::vector<torch::Tensor>& tmp_expert_weights) {
+      const std::vector<torch::Tensor>& recv_buffers) {
     std::vector<ResolvedLocalCopy> copies;
     copies.reserve(expert_weights.size());
     for (size_t i = 0; i < expert_weights.size(); ++i) {
       copies.push_back(ResolvedLocalCopy{
-          .src_ptr = tmp_expert_weights[i].data_ptr(),
+          .src_ptr = recv_buffers[i].data_ptr(),
           .dst_ptr = expert_weights[i].data_ptr(),
           .nbytes = TensorBytes(expert_weights[i]),
       });
@@ -1194,7 +1211,7 @@ class ExpertEpBuffer final : public Buffer {
     return copies;
   }
 
-  bool UseTmp() const {
+  bool UseNvshmem() const {
     return default_config_.method.empty() || default_config_.method == "auto" ||
            default_config_.method == "nvshmem" ||
            default_config_.method == "nvshmem_tmp" ||
@@ -1238,6 +1255,9 @@ class ExpertEpBuffer final : public Buffer {
   torch::Tensor send_buffer_;
   size_t send_buffer_capacity_bytes_ = 0;
   bool send_buffer_needs_quiet_ = false;
+  std::vector<torch::Tensor> recv_buffers_;
+  std::vector<uint64_t> recv_buffer_ids_;
+  bool recv_buffers_use_nvshmem_ = false;
   std::unordered_map<uint64_t, ExpertBufferInfo> buffers_;
   std::unordered_map<uintptr_t, uint64_t> tensor_buffer_ids_;
 };
