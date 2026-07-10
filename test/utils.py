@@ -153,11 +153,11 @@ def backend_needs_nccl(backend: str) -> bool:
 
 NCCL_SEND_RECV_KERNEL = "ncclDevKernel_SendRecv"
 BACKEND_KERNEL_FILTERS = {
-    "auto": ("TmpPostKernel", "TmpWaitKernel"),
-    "nvshmem": ("TmpPostKernel", "TmpWaitKernel"),
-    "nvshmem_tmp": ("TmpPostKernel", "TmpWaitKernel"),
-    "intranode": ("TmpPostKernel", "TmpWaitKernel"),
-    "intranode_tmp": ("TmpPostKernel", "TmpWaitKernel"),
+    "auto": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
+    "nvshmem": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
+    "nvshmem_tmp": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
+    "intranode": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
+    "intranode_tmp": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
     "nccl": (NCCL_SEND_RECV_KERNEL,),
     "tent": ("tent", "mooncake"),
     "mooncake": ("tent", "mooncake"),
@@ -1304,6 +1304,7 @@ def run_rebalance_accept_coverage_case(
     num_layers: int,
     random_seed: int,
     backends: list[str],
+    num_sms: int = 0,
 ) -> None:
     if num_layers < 0:
         raise RuntimeError("num-coverage-layers must be >= 0")
@@ -1381,6 +1382,7 @@ def run_rebalance_accept_coverage_case(
                 )
             backend_config = expertep.Config()
             backend_config.method = backend
+            backend_config.num_sms = num_sms
             backend_buffer = expertep.Buffer(
                 rank=rank, world_size=world_size, config=backend_config
             )
@@ -1494,6 +1496,7 @@ def run_rebalance_accept_case(
     coverage_patterns: list[str] | None = None,
     coverage_num_layers: int = 0,
     coverage_random_seed: int = 1234,
+    num_sms: int = 0,
     include_torch_sendrecv_ref: bool = False,
     csv_path: str | None = None,
     csv_timestamp: str = "",
@@ -1592,6 +1595,7 @@ def run_rebalance_accept_case(
             num_layers=coverage_num_layers,
             random_seed=coverage_random_seed,
             backends=backends,
+            num_sms=num_sms,
         )
 
     for pattern, pattern_seed, old_map, new_map in benchmark_maps:
@@ -1625,6 +1629,7 @@ def run_rebalance_accept_case(
                 )
             backend_config = expertep.Config()
             backend_config.method = backend
+            backend_config.num_sms = num_sms
             backend_buffer = expertep.Buffer(
                 rank=rank, world_size=world_size, config=backend_config
             )

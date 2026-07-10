@@ -1,0 +1,3 @@
+[submodule "third_party/nvshmem"]
+	path = third_party/nvshmem
+	url = https://github.com/NVIDIA/nvshmem.git

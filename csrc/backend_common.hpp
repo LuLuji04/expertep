@@ -23,4 +23,10 @@ struct ResolvedLocalCopy {
   size_t nbytes;
 };
 
+struct ResolvedSendBufferCopy {
+  const void* src_ptr;
+  size_t dst_offset;
+  size_t nbytes;
+};
+
 }  // namespace expertep

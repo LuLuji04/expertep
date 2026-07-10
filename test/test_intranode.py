@@ -75,6 +75,7 @@ def test_loop(local_rank: int, num_local_ranks: int, args: argparse.Namespace) -
             coverage_patterns=coverage_patterns,
             coverage_num_layers=args.num_coverage_layers,
             coverage_random_seed=args.coverage_random_seed,
+            num_sms=args.num_sms,
             include_torch_sendrecv_ref=args.include_sendrecv_baseline,
             csv_path=args.csv_path,
             csv_timestamp=args.csv_timestamp,
@@ -171,6 +172,15 @@ def parse_args() -> argparse.Namespace:
         help="skip the PyTorch batch_isend_irecv send/recv performance baseline",
     )
     parser.add_argument(
+        "--num-sms",
+        type=int,
+        default=0,
+        help=(
+            "max NVSHMEM worker CTAs for tiled post; 0 uses the current GPU SM "
+            "count"
+        ),
+    )
+    parser.add_argument(
         "--csv-dir",
         default="logs/csv",
         help=(
@@ -197,6 +207,10 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def worker_ctas_label(num_sms: int) -> str:
+    return "worker_ctas_auto" if num_sms == 0 else f"worker_ctas_{num_sms}"
+
+
 def main() -> None:
     args = parse_args()
     backends = parse_backend_list(args.backends)
@@ -220,7 +234,10 @@ def main() -> None:
         csv_dir = Path(args.csv_dir)
         if not csv_dir.is_absolute():
             csv_dir = repo_root / csv_dir
-        args.csv_path = str(csv_dir / f"intranode_timing_{args.csv_timestamp}.csv")
+        args.csv_path = str(
+            csv_dir
+            / f"intranode_timing_{worker_ctas_label(args.num_sms)}_{args.csv_timestamp}.csv"
+        )
         init_timing_csv(args.csv_path)
         print(
             f"[expertep-intranode] timing csv: {args.csv_path}",
@@ -232,6 +249,7 @@ def main() -> None:
         f"benchmark_patterns={args.benchmark_patterns}, "
         f"coverage_layers={args.num_coverage_layers}, "
         f"num_warmups={args.num_warmups}, num_tests={args.num_tests}, "
+        f"worker_ctas={args.num_sms}, "
         f"sendrecv_baseline={not args.skip_sendrecv_baseline}",
         flush=True,
     )

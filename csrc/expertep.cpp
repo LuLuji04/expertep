@@ -115,6 +115,8 @@ std::vector<ExpertMove> ParseExpertMoves(const torch::Tensor& tensor) {
         .dst_offset = static_cast<size_t>(Read(row, kMoveDstOffset)),
         .nbytes = static_cast<size_t>(Read(row, kMoveNbytes)),
         .flags = static_cast<uint32_t>(Read(row, kMoveFlags)),
+        .send_buffer_offset =
+            static_cast<size_t>(Read(row, kMoveReserved1)),
     });
   }
   return moves;
@@ -128,6 +130,7 @@ struct EventHandle::State {
   torch::Tensor expert_moves;
   std::vector<torch::Tensor> retained_tensors;
   uint64_t signal_epoch = 0;
+  uint64_t signal_tile_bytes = 0;
 
   ~State() {
     if (start_event != nullptr) {
@@ -162,10 +165,12 @@ EventHandle::EventHandle(
     cudaEvent_t start_event,
     cudaEvent_t done_event,
     torch::Tensor expert_moves,
-    uint64_t signal_epoch)
+    uint64_t signal_epoch,
+    uint64_t signal_tile_bytes)
     : EventHandle(start_event, done_event) {
   state_->expert_moves = std::move(expert_moves);
   state_->signal_epoch = signal_epoch;
+  state_->signal_tile_bytes = signal_tile_bytes;
 }
 
 void EventHandle::Wait() const {
@@ -208,6 +213,10 @@ const torch::Tensor& EventHandle::ExpertMoves() const {
 
 uint64_t EventHandle::SignalEpoch() const {
   return state_ == nullptr ? 0 : state_->signal_epoch;
+}
+
+uint64_t EventHandle::SignalTileBytes() const {
+  return state_ == nullptr ? 0 : state_->signal_tile_bytes;
 }
 
 namespace {
@@ -439,31 +448,45 @@ class ExpertEpBuffer final : public Buffer {
     }
 
     if (use_nvshmem_backend) {
+      const uint64_t tile_bytes = nvshmem_backend::ResolveTileBytes();
+      const uint64_t signal_stride =
+          nvshmem_backend::SignalStrideForMoves(
+              expert_moves_host, world_size_, tile_bytes);
       EXPERTEP_DLOG(
           rank_,
-          "rebalance dispatch nvshmem recv wait_for_remote=" << (!async));
+          "rebalance dispatch nvshmem recv wait_for_remote="
+              << (!async) << " tile_bytes=" << tile_bytes
+              << " signal_stride=" << signal_stride);
       const torch::Tensor expert_moves = expert_moves_cpu.to(
           torch::TensorOptions()
               .dtype(torch::kInt64)
               .device(torch::kCUDA, at::cuda::current_device()),
           /*non_blocking=*/true,
           /*copy=*/true);
-      EnsureSignalCapacity(static_cast<size_t>(expert_moves.size(0)));
+      EnsureSignalCapacity(static_cast<size_t>(signal_stride));
       StreamWaitStream(
           comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
       torch::Tensor& send_buffer = EnsureSendBufferCapacity(send_buffer_bytes);
+      const auto local_move_copies =
+          ResolveLocalMoveCopies(expert_moves_host);
+      const auto send_buffer_copies =
+          ResolveSendBufferCopies(expert_moves_host, send_buffer_bytes);
+      const uint64_t signal_epoch = NextSignalEpoch(signal_stride);
       EventHandle post_event =
           nvshmem_backend::Rebalance(
               expert_moves,
               device_buffer_table_,
               max_registered_buffers_,
+              local_move_copies,
+              send_buffer_copies,
               send_buffer,
               signal_base_,
               signal_stride_u64_,
-              NextSignalEpoch(expert_moves.size(0)),
+              signal_epoch,
               rank_,
               world_size_,
               default_config_.num_sms,
+              tile_bytes,
               !async,
               comm_stream_);
       if (send_buffer_bytes > 0) {
@@ -1076,6 +1099,9 @@ class ExpertEpBuffer final : public Buffer {
       throw std::runtime_error(
           "nvshmem_malloc failed while allocating ExpertEP signal buffer");
     }
+    CheckCuda(
+        cudaMemset(ptr, 0, required_u64 * sizeof(uint64_t)),
+        "cudaMemset(signal buffer)");
     owns_signal_buffer_ = true;
     SetSignalBuffer(ptr, required_u64 * sizeof(uint64_t));
     nvshmem_barrier_all();
@@ -1196,6 +1222,70 @@ class ExpertEpBuffer final : public Buffer {
     return resolved;
   }
 
+  std::vector<ResolvedSendBufferCopy> ResolveSendBufferCopies(
+      const std::vector<ExpertMove>& moves,
+      size_t send_buffer_nbytes) const {
+    std::vector<ResolvedSendBufferCopy> resolved;
+
+    for (const auto& move : moves) {
+      if (move.src_rank != rank_ || move.dst_rank == rank_) {
+        continue;
+      }
+      if (move.send_buffer_offset > send_buffer_nbytes ||
+          move.nbytes > send_buffer_nbytes - move.send_buffer_offset) {
+        throw std::out_of_range("send buffer staging range out of bounds");
+      }
+
+      const auto& src = Lookup(move.src_expert_buffer_id);
+      ValidateRange(src, move.src_offset, move.nbytes);
+      if (src.role == ExpertBufferRole::kRecv) {
+        throw std::invalid_argument("move source must be expert buffer");
+      }
+
+      resolved.push_back(ResolvedSendBufferCopy{
+          .src_ptr =
+              reinterpret_cast<const void*>(src.local_addr + move.src_offset),
+          .dst_offset = move.send_buffer_offset,
+          .nbytes = move.nbytes,
+      });
+    }
+
+    return resolved;
+  }
+
+  std::vector<ResolvedLocalCopy> ResolveLocalMoveCopies(
+      const std::vector<ExpertMove>& moves) const {
+    std::vector<ResolvedLocalCopy> resolved;
+
+    for (const auto& move : moves) {
+      if (move.src_rank != rank_ || move.dst_rank != rank_) {
+        continue;
+      }
+
+      const auto& src = Lookup(move.src_expert_buffer_id);
+      ValidateRange(src, move.src_offset, move.nbytes);
+      if (src.role == ExpertBufferRole::kRecv) {
+        throw std::invalid_argument("local move source must be expert buffer");
+      }
+
+      const auto& dst = Lookup(move.dst_buffer_id);
+      ValidateRange(dst, move.dst_offset, move.nbytes);
+      if (dst.role != ExpertBufferRole::kRecv) {
+        throw std::invalid_argument(
+            "local move destination must be recv buffer");
+      }
+
+      resolved.push_back(ResolvedLocalCopy{
+          .src_ptr =
+              reinterpret_cast<const void*>(src.local_addr + move.src_offset),
+          .dst_ptr = reinterpret_cast<void*>(dst.local_addr + move.dst_offset),
+          .nbytes = move.nbytes,
+      });
+    }
+
+    return resolved;
+  }
+
   static std::vector<ResolvedLocalCopy> ResolveAcceptCopies(
       const std::vector<torch::Tensor>& expert_weights,
       const std::vector<torch::Tensor>& recv_buffers) {
@@ -1229,10 +1319,9 @@ class ExpertEpBuffer final : public Buffer {
            default_config_.method == "mooncake_tent";
   }
 
-  uint64_t NextSignalEpoch(int64_t num_moves) {
+  uint64_t NextSignalEpoch(uint64_t signal_stride_u64) {
     const uint64_t epoch = next_signal_epoch_;
-    next_signal_epoch_ +=
-        static_cast<uint64_t>(std::max<int64_t>(num_moves, 1)) + 1;
+    next_signal_epoch_ += std::max<uint64_t>(signal_stride_u64, 1) + 1;
     if (next_signal_epoch_ == 0) {
       next_signal_epoch_ = 1;
     }

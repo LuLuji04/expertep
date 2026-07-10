@@ -54,10 +54,77 @@ __device__ __forceinline__ uint64_t MoveSignalValue(
   return signal_epoch + static_cast<uint64_t>(row) + 1;
 }
 
-__device__ void CopyLocalBlock(char* dst, const char* src, uint64_t nbytes) {
-  for (uint64_t offset = threadIdx.x; offset < nbytes; offset += blockDim.x) {
-    dst[offset] = src[offset];
+__device__ __forceinline__ uint64_t CeilDivU64(
+    uint64_t value,
+    uint64_t divisor) {
+  return divisor == 0 ? 0 : (value + divisor - 1) / divisor;
+}
+
+__device__ __forceinline__ uint64_t MinU64(uint64_t a, uint64_t b) {
+  return a < b ? a : b;
+}
+
+struct RemoteTile {
+  int64_t move_idx;
+  int dst_rank;
+  uint64_t src_buffer_id;
+  uint64_t dst_buffer_id;
+  uint64_t src_offset;
+  uint64_t dst_offset;
+  uint64_t nbytes;
+  uint64_t send_buffer_offset;
+  uint64_t tile_offset;
+  uint64_t tile_nbytes;
+  uint64_t tile_index_in_move;
+};
+
+__device__ bool LocateRemoteTile(
+    const int64_t* __restrict__ expert_moves,
+    int64_t num_moves,
+    int64_t stride,
+    uint64_t tile_id,
+    uint64_t tile_bytes,
+    int rank,
+    RemoteTile* out) {
+  uint64_t skipped_tiles = 0;
+  for (int64_t move_idx = 0; move_idx < num_moves; ++move_idx) {
+    const int src_rank =
+        static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveSrcRank));
+    const int dst_rank =
+        static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveDstRank));
+    const uint64_t nbytes = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveNbytes));
+    if (src_rank != rank || dst_rank == rank || nbytes == 0) {
+      continue;
+    }
+
+    const uint64_t move_tiles = CeilDivU64(nbytes, tile_bytes);
+    if (tile_id >= skipped_tiles + move_tiles) {
+      skipped_tiles += move_tiles;
+      continue;
+    }
+
+    const uint64_t tile_index_in_move = tile_id - skipped_tiles;
+    const uint64_t tile_offset = tile_index_in_move * tile_bytes;
+    out->move_idx = move_idx;
+    out->dst_rank = dst_rank;
+    out->src_buffer_id = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveSrcBufferId));
+    out->dst_buffer_id = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveDstBufferId));
+    out->src_offset = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveSrcOffset));
+    out->dst_offset = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveDstOffset));
+    out->nbytes = nbytes;
+    out->send_buffer_offset = static_cast<uint64_t>(
+        ReadCol(expert_moves, stride, move_idx, kMoveReserved1));
+    out->tile_offset = tile_offset;
+    out->tile_nbytes = MinU64(tile_bytes, nbytes - tile_offset);
+    out->tile_index_in_move = tile_index_in_move;
+    return true;
   }
+  return false;
 }
 
 __global__ void TmpPostKernel(
@@ -66,14 +133,16 @@ __global__ void TmpPostKernel(
     int64_t stride,
     const DeviceBufferEntry* __restrict__ buffer_table,
     uint64_t max_buffers,
-    uint8_t* send_buffer_base,
-    uint64_t send_buffer_nbytes,
     uint64_t* signal_base,
     uint64_t signal_stride_u64,
     uint64_t signal_epoch,
+    uint64_t tile_bytes,
     int rank,
     int world_size,
     int debug_move_limit) {
+  (void)buffer_table;
+  (void)max_buffers;
+  (void)tile_bytes;
   const int64_t move_idx = static_cast<int64_t>(blockIdx.x);
   if (move_idx >= num_moves) {
     return;
@@ -83,43 +152,22 @@ __global__ void TmpPostKernel(
       static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveSrcRank));
   const int dst_rank =
       static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveDstRank));
-  const uint64_t src_buffer_id = static_cast<uint64_t>(
-      ReadCol(expert_moves, stride, move_idx, kMoveSrcBufferId));
-  const uint64_t dst_buffer_id = static_cast<uint64_t>(
-      ReadCol(expert_moves, stride, move_idx, kMoveDstBufferId));
-  const uint64_t src_offset = static_cast<uint64_t>(
-      ReadCol(expert_moves, stride, move_idx, kMoveSrcOffset));
-  const uint64_t dst_offset = static_cast<uint64_t>(
-      ReadCol(expert_moves, stride, move_idx, kMoveDstOffset));
-  const uint64_t nbytes =
-      static_cast<uint64_t>(ReadCol(expert_moves, stride, move_idx, kMoveNbytes));
-  const uint64_t send_buffer_offset = static_cast<uint64_t>(
-      ReadCol(expert_moves, stride, move_idx, kMoveReserved1));
 
   const bool debug_move =
       debug_move_limit > 0 && move_idx < static_cast<int64_t>(debug_move_limit);
   if (debug_move && threadIdx.x == 0) {
     printf(
         "[expertep][rank %d][TmpPostKernel] move=%lld src=%d dst=%d "
-        "src_buf=%llu dst_buf=%llu src_off=%llu dst_off=%llu "
-        "send_off=%llu bytes=%llu epoch=%llu\n",
+        "epoch=%llu\n",
         rank,
         static_cast<long long>(move_idx),
         src_rank,
         dst_rank,
-        static_cast<unsigned long long>(src_buffer_id),
-        static_cast<unsigned long long>(dst_buffer_id),
-        static_cast<unsigned long long>(src_offset),
-        static_cast<unsigned long long>(dst_offset),
-        static_cast<unsigned long long>(send_buffer_offset),
-        static_cast<unsigned long long>(nbytes),
         static_cast<unsigned long long>(signal_epoch));
   }
 
   if (src_rank < 0 || src_rank >= world_size || dst_rank < 0 ||
-      dst_rank >= world_size || nbytes == 0 || src_buffer_id == 0 ||
-      dst_buffer_id == 0 || src_buffer_id > max_buffers ||
-      dst_buffer_id > max_buffers || signal_base == nullptr) {
+      dst_rank >= world_size || signal_base == nullptr) {
     if (debug_move && threadIdx.x == 0) {
       printf(
           "[expertep][rank %d][TmpPostKernel] move=%lld skip=invalid_desc\n",
@@ -128,96 +176,183 @@ __global__ void TmpPostKernel(
     }
     return;
   }
-  if (src_rank != rank) {
+  if (src_rank != rank || dst_rank != rank) {
     if (debug_move && threadIdx.x == 0) {
       printf(
-          "[expertep][rank %d][TmpPostKernel] move=%lld skip=not_source\n",
+          "[expertep][rank %d][TmpPostKernel] move=%lld skip=not_local\n",
           rank,
           static_cast<long long>(move_idx));
     }
     return;
   }
-
-  const DeviceBufferEntry src = buffer_table[src_buffer_id];
-  const DeviceBufferEntry dst = buffer_table[dst_buffer_id];
-  if (!IsValidRange(src, src_offset, nbytes) ||
-      !IsValidRange(dst, dst_offset, nbytes) || src.role == kRoleRecv ||
-      dst.role != kRoleRecv || dst.remote_writable == 0) {
-    if (debug_move && threadIdx.x == 0) {
-      printf(
-          "[expertep][rank %d][TmpPostKernel] move=%lld skip=invalid_range "
-          "src_base=%llu src_nbytes=%llu src_role=%u dst_base=%llu "
-          "dst_nbytes=%llu dst_role=%u dst_remote=%u\n",
-          rank,
-          static_cast<long long>(move_idx),
-          static_cast<unsigned long long>(src.base_addr),
-          static_cast<unsigned long long>(src.nbytes),
-          src.role,
-          static_cast<unsigned long long>(dst.base_addr),
-          static_cast<unsigned long long>(dst.nbytes),
-          dst.role,
-          dst.remote_writable);
-    }
-    return;
-  }
-
-  const char* src_ptr = reinterpret_cast<const char*>(src.base_addr + src_offset);
-  char* dst_ptr = reinterpret_cast<char*>(dst.base_addr + dst_offset);
   uint64_t* signal_ptr =
       signal_base +
       SignalIndex(src_rank, dst_rank, move_idx, world_size, signal_stride_u64);
   const uint64_t signal_value =
       MoveSignalValue(expert_moves, stride, move_idx, signal_epoch);
-
-  if (dst_rank == rank) {
+  if (threadIdx.x == 0) {
     if (debug_move && threadIdx.x == 0) {
       printf(
-          "[expertep][rank %d][TmpPostKernel] move=%lld action=local_copy "
+          "[expertep][rank %d][TmpPostKernel] move=%lld action=local_ready "
           "signal=%llu\n",
           rank,
           static_cast<long long>(move_idx),
           static_cast<unsigned long long>(signal_value));
     }
-    CopyLocalBlock(dst_ptr, src_ptr, nbytes);
-    __syncthreads();
-    if (threadIdx.x == 0) {
-      signal_ptr[0] = signal_value;
+    signal_ptr[0] = signal_value;
+  }
+}
+
+__global__ void TmpPostKernelRemoteTiles(
+    const int64_t* __restrict__ expert_moves,
+    int64_t num_moves,
+    int64_t stride,
+    const DeviceBufferEntry* __restrict__ buffer_table,
+    uint64_t max_buffers,
+    uint8_t* send_buffer_base,
+    uint64_t send_buffer_nbytes,
+    uint64_t remote_tile_count,
+    uint64_t tile_bytes,
+    int rank,
+    int world_size,
+    int debug_move_limit) {
+  if (send_buffer_base == nullptr || tile_bytes == 0) {
+    return;
+  }
+
+  for (uint64_t tile_id = static_cast<uint64_t>(blockIdx.x);
+       tile_id < remote_tile_count;
+       tile_id += static_cast<uint64_t>(gridDim.x)) {
+    RemoteTile tile{};
+    if (!LocateRemoteTile(
+            expert_moves,
+            num_moves,
+            stride,
+            tile_id,
+            tile_bytes,
+            rank,
+            &tile)) {
+      continue;
     }
-  } else {
-    if (send_buffer_base == nullptr ||
-        send_buffer_offset > send_buffer_nbytes ||
-        nbytes > send_buffer_nbytes - send_buffer_offset) {
+
+    const bool debug_move =
+        debug_move_limit > 0 &&
+        tile.move_idx < static_cast<int64_t>(debug_move_limit);
+    if (tile.dst_rank < 0 || tile.dst_rank >= world_size ||
+        tile.src_buffer_id == 0 || tile.dst_buffer_id == 0 ||
+        tile.src_buffer_id > max_buffers || tile.dst_buffer_id > max_buffers ||
+        tile.tile_nbytes == 0) {
       if (debug_move && threadIdx.x == 0) {
         printf(
-            "[expertep][rank %d][TmpPostKernel] move=%lld skip=send_buffer "
-            "send_nbytes=%llu\n",
+            "[expertep][rank %d][TmpPostKernelRemoteTiles] tile=%llu "
+            "move=%lld skip=invalid_desc\n",
             rank,
-            static_cast<long long>(move_idx),
+            static_cast<unsigned long long>(tile_id),
+            static_cast<long long>(tile.move_idx));
+      }
+      continue;
+    }
+
+    const DeviceBufferEntry src = buffer_table[tile.src_buffer_id];
+    const DeviceBufferEntry dst = buffer_table[tile.dst_buffer_id];
+    if (!IsValidRange(src, tile.src_offset, tile.nbytes) ||
+        !IsValidRange(dst, tile.dst_offset, tile.nbytes) ||
+        src.role == kRoleRecv || dst.role != kRoleRecv ||
+        dst.remote_writable == 0 ||
+        tile.send_buffer_offset > send_buffer_nbytes ||
+        tile.nbytes > send_buffer_nbytes - tile.send_buffer_offset) {
+      if (debug_move && threadIdx.x == 0) {
+        printf(
+            "[expertep][rank %d][TmpPostKernelRemoteTiles] tile=%llu "
+            "move=%lld skip=invalid_range src_role=%u dst_role=%u "
+            "dst_remote=%u send_off=%llu send_nbytes=%llu\n",
+            rank,
+            static_cast<unsigned long long>(tile_id),
+            static_cast<long long>(tile.move_idx),
+            src.role,
+            dst.role,
+            dst.remote_writable,
+            static_cast<unsigned long long>(tile.send_buffer_offset),
             static_cast<unsigned long long>(send_buffer_nbytes));
       }
-      return;
+      continue;
     }
-    if (debug_move && threadIdx.x == 0) {
-      printf(
-          "[expertep][rank %d][TmpPostKernel] move=%lld action=remote_put "
-          "signal=%llu peer=%d\n",
-          rank,
-          static_cast<long long>(move_idx),
-          static_cast<unsigned long long>(signal_value),
-          dst_rank);
-    }
+
+    const uint64_t dst_tile_offset = tile.dst_offset + tile.tile_offset;
+    const uint64_t send_tile_offset =
+        tile.send_buffer_offset + tile.tile_offset;
+    char* dst_ptr = reinterpret_cast<char*>(dst.base_addr + dst_tile_offset);
     char* send_ptr =
-        reinterpret_cast<char*>(send_buffer_base + send_buffer_offset);
-    CopyLocalBlock(send_ptr, src_ptr, nbytes);
-    __syncthreads();
-    nvshmemx_putmem_signal_nbi_block(
+        reinterpret_cast<char*>(send_buffer_base + send_tile_offset);
+
+    if (debug_move && threadIdx.x == 0 &&
+        (tile.tile_index_in_move == 0 ||
+         tile.tile_offset + tile.tile_nbytes == tile.nbytes)) {
+      printf(
+          "[expertep][rank %d][TmpPostKernelRemoteTiles] tile=%llu "
+          "move=%lld tile_in_move=%llu peer=%d dst_off=%llu send_off=%llu "
+          "bytes=%llu\n",
+          rank,
+          static_cast<unsigned long long>(tile_id),
+          static_cast<long long>(tile.move_idx),
+          static_cast<unsigned long long>(tile.tile_index_in_move),
+          tile.dst_rank,
+          static_cast<unsigned long long>(dst_tile_offset),
+          static_cast<unsigned long long>(send_tile_offset),
+          static_cast<unsigned long long>(tile.tile_nbytes));
+    }
+
+    nvshmemx_putmem_nbi_block(
         dst_ptr,
         send_ptr,
-        nbytes,
-        signal_ptr,
-        signal_value,
-        NVSHMEM_SIGNAL_SET,
-        dst_rank);
+        tile.tile_nbytes,
+        tile.dst_rank);
+  }
+}
+
+__global__ void TmpSignalKernel(
+    const int64_t* __restrict__ expert_moves,
+    int64_t num_moves,
+    int64_t stride,
+    uint64_t* signal_base,
+    uint64_t signal_stride_u64,
+    uint64_t signal_epoch,
+    int rank,
+    int world_size,
+    int debug_move_limit) {
+  const int64_t move_idx = static_cast<int64_t>(blockIdx.x);
+  if (move_idx >= num_moves || signal_base == nullptr ||
+      static_cast<uint64_t>(move_idx) >= signal_stride_u64) {
+    return;
+  }
+
+  const int src_rank =
+      static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveSrcRank));
+  const int dst_rank =
+      static_cast<int>(ReadCol(expert_moves, stride, move_idx, kMoveDstRank));
+  if (src_rank != rank || dst_rank == rank || dst_rank < 0 ||
+      dst_rank >= world_size) {
+    return;
+  }
+
+  if (threadIdx.x == 0) {
+    uint64_t* signal_ptr =
+        signal_base +
+        SignalIndex(src_rank, dst_rank, move_idx, world_size, signal_stride_u64);
+    const uint64_t signal_value =
+        MoveSignalValue(expert_moves, stride, move_idx, signal_epoch);
+    if (debug_move_limit > 0 &&
+        move_idx < static_cast<int64_t>(debug_move_limit)) {
+      printf(
+          "[expertep][rank %d][TmpSignalKernel] move=%lld peer=%d "
+          "signal=%llu\n",
+          rank,
+          static_cast<long long>(move_idx),
+          dst_rank,
+          static_cast<unsigned long long>(signal_value));
+    }
+    nvshmemx_signal_op(
+        signal_ptr, signal_value, NVSHMEM_SIGNAL_SET, dst_rank);
   }
 }
 
@@ -232,7 +367,8 @@ __global__ void TmpWaitKernel(
     int world_size,
     int debug_move_limit) {
   const int64_t move_idx = static_cast<int64_t>(blockIdx.x);
-  if (move_idx >= num_moves || signal_base == nullptr) {
+  if (move_idx >= num_moves || signal_base == nullptr ||
+      static_cast<uint64_t>(move_idx) >= signal_stride_u64) {
     return;
   }
 
@@ -288,6 +424,15 @@ int GridForMoves(int64_t num_moves, int num_sms) {
   return num_moves <= 0 ? 0 : static_cast<int>(num_moves);
 }
 
+int GridForRemoteTiles(uint64_t remote_tile_count, int worker_ctas) {
+  if (remote_tile_count == 0 || worker_ctas <= 0) {
+    return 0;
+  }
+  const uint64_t max_blocks = static_cast<uint64_t>(worker_ctas);
+  return static_cast<int>(
+      remote_tile_count < max_blocks ? remote_tile_count : max_blocks);
+}
+
 }  // namespace
 
 void LaunchTmpPostKernel(
@@ -304,6 +449,9 @@ void LaunchTmpPostKernel(
     int rank,
     int world_size,
     int num_sms,
+    uint64_t remote_tile_count,
+    uint64_t tile_bytes,
+    int worker_ctas,
     int debug_move_limit,
     cudaStream_t stream) {
   const int blocks = GridForMoves(num_moves, num_sms);
@@ -316,8 +464,52 @@ void LaunchTmpPostKernel(
       stride,
       buffer_table,
       max_buffers,
+      signal_base,
+      signal_stride_u64,
+      signal_epoch,
+      tile_bytes,
+      rank,
+      world_size,
+      debug_move_limit);
+  const int remote_blocks = GridForRemoteTiles(remote_tile_count, worker_ctas);
+  if (remote_blocks == 0) {
+    return;
+  }
+  TmpPostKernelRemoteTiles<<<remote_blocks, kThreadsPerBlock, 0, stream>>>(
+      expert_moves,
+      num_moves,
+      stride,
+      buffer_table,
+      max_buffers,
       reinterpret_cast<uint8_t*>(send_buffer_base),
       send_buffer_nbytes,
+      remote_tile_count,
+      tile_bytes,
+      rank,
+      world_size,
+      debug_move_limit);
+}
+
+void LaunchTmpSignalKernel(
+    const int64_t* expert_moves,
+    int64_t num_moves,
+    int64_t stride,
+    uint64_t* signal_base,
+    uint64_t signal_stride_u64,
+    uint64_t signal_epoch,
+    int rank,
+    int world_size,
+    int num_sms,
+    int debug_move_limit,
+    cudaStream_t stream) {
+  const int blocks = GridForMoves(num_moves, num_sms);
+  if (blocks == 0) {
+    return;
+  }
+  TmpSignalKernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
+      expert_moves,
+      num_moves,
+      stride,
       signal_base,
       signal_stride_u64,
       signal_epoch,

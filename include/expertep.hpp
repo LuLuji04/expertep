@@ -83,6 +83,7 @@ struct ExpertMove {
   size_t dst_offset;
   size_t nbytes;
   uint32_t flags;
+  size_t send_buffer_offset;
 };
 
 struct AcceptMove {
@@ -116,7 +117,8 @@ class EventHandle {
       cudaEvent_t start_event,
       cudaEvent_t done_event,
       torch::Tensor expert_moves,
-      uint64_t signal_epoch);
+      uint64_t signal_epoch,
+      uint64_t signal_tile_bytes);
 
   void Wait() const;
   bool Done() const;
@@ -125,6 +127,7 @@ class EventHandle {
   bool HasExpertMoves() const;
   const torch::Tensor& ExpertMoves() const;
   uint64_t SignalEpoch() const;
+  uint64_t SignalTileBytes() const;
 
  private:
   struct State;

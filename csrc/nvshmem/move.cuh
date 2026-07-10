@@ -22,10 +22,26 @@ void LaunchTmpPostKernel(
     int rank,
     int world_size,
     int num_sms,
+    uint64_t remote_tile_count,
+    uint64_t tile_bytes,
+    int worker_ctas,
     int debug_move_limit,
     cudaStream_t stream);
 
 void LaunchTmpWaitKernel(
+    const int64_t* expert_moves,
+    int64_t num_moves,
+    int64_t stride,
+    uint64_t* signal_base,
+    uint64_t signal_stride_u64,
+    uint64_t signal_epoch,
+    int rank,
+    int world_size,
+    int num_sms,
+    int debug_move_limit,
+    cudaStream_t stream);
+
+void LaunchTmpSignalKernel(
     const int64_t* expert_moves,
     int64_t num_moves,
     int64_t stride,
