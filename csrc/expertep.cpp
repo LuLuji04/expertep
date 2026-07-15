@@ -53,6 +53,10 @@ size_t TensorBytes(const torch::Tensor& tensor) {
          static_cast<size_t>(tensor.element_size());
 }
 
+uint64_t CeilDivU64(uint64_t value, uint64_t divisor) {
+  return divisor == 0 ? 0 : (value + divisor - 1) / divisor;
+}
+
 void CheckCuda(cudaError_t status, const char* context) {
   if (status != cudaSuccess) {
     throw std::runtime_error(
@@ -320,6 +324,7 @@ class ExpertEpBuffer final : public Buffer {
     signal_base_ = reinterpret_cast<uint64_t*>(ptr);
     signal_capacity_u64_ = total_u64;
     signal_stride_u64_ = total_u64 / num_pairs;
+    signal_targets_.assign(signal_capacity_u64_, 0);
     CheckCuda(
         cudaMemsetAsync(signal_base_, 0, nbytes, comm_stream_),
         "cudaMemsetAsync(signal_buffer)");
@@ -377,7 +382,7 @@ class ExpertEpBuffer final : public Buffer {
 
     size_t send_buffer_bytes = 0;
     const bool use_nvshmem_backend = UseNvshmem();
-    const torch::Tensor expert_moves_cpu = BuildDistributionExpertMoves(
+    torch::Tensor expert_moves_cpu = BuildDistributionExpertMoves(
         old_map,
         new_map,
         expert_buffer_ids,
@@ -457,13 +462,14 @@ class ExpertEpBuffer final : public Buffer {
           "rebalance dispatch nvshmem recv wait_for_remote="
               << (!async) << " tile_bytes=" << tile_bytes
               << " signal_stride=" << signal_stride);
+      EnsureSignalCapacity(static_cast<size_t>(signal_stride));
+      PrepareNvshmemSignalTargets(expert_moves_cpu, tile_bytes);
       const torch::Tensor expert_moves = expert_moves_cpu.to(
           torch::TensorOptions()
               .dtype(torch::kInt64)
               .device(torch::kCUDA, at::cuda::current_device()),
           /*non_blocking=*/true,
           /*copy=*/true);
-      EnsureSignalCapacity(static_cast<size_t>(signal_stride));
       StreamWaitStream(
           comm_stream_, current_stream, "cudaStreamWaitEvent(rebalance current)");
       torch::Tensor& send_buffer = EnsureSendBufferCapacity(send_buffer_bytes);
@@ -1076,6 +1082,9 @@ class ExpertEpBuffer final : public Buffer {
   void EnsureSignalCapacity(size_t signal_stride_u64) {
     signal_stride_u64 = std::max<size_t>(signal_stride_u64, 1);
     if (signal_base_ != nullptr && signal_stride_u64_ >= signal_stride_u64) {
+      if (signal_targets_.size() != signal_capacity_u64_) {
+        signal_targets_.assign(signal_capacity_u64_, 0);
+      }
       return;
     }
     if (signal_base_ != nullptr && !owns_signal_buffer_) {
@@ -1105,6 +1114,64 @@ class ExpertEpBuffer final : public Buffer {
     owns_signal_buffer_ = true;
     SetSignalBuffer(ptr, required_u64 * sizeof(uint64_t));
     nvshmem_barrier_all();
+  }
+
+  void PrepareNvshmemSignalTargets(
+      torch::Tensor& expert_moves_cpu,
+      uint64_t tile_bytes) {
+    CheckDescriptorTensor(expert_moves_cpu, kExpertMoveCols, "expert_moves");
+    if (tile_bytes == 0) {
+      throw std::invalid_argument("NVSHMEM tile bytes must be non-zero");
+    }
+    if (signal_base_ == nullptr || signal_stride_u64_ == 0 ||
+        signal_targets_.size() != signal_capacity_u64_) {
+      throw std::runtime_error("signal buffer is not initialized");
+    }
+
+    auto* rows = expert_moves_cpu.data_ptr<int64_t>();
+    const int64_t num_moves = expert_moves_cpu.size(0);
+    for (int64_t move_idx = 0; move_idx < num_moves; ++move_idx) {
+      int64_t* row = rows + move_idx * kExpertMoveCols;
+      row[kMoveReserved0] = 0;
+
+      const int src_rank = static_cast<int>(row[kMoveSrcRank]);
+      const int dst_rank = static_cast<int>(row[kMoveDstRank]);
+      if (dst_rank != rank_ || src_rank == rank_) {
+        continue;
+      }
+      if (src_rank < 0 || src_rank >= world_size_) {
+        throw std::invalid_argument("move source rank out of range");
+      }
+      if (static_cast<uint64_t>(move_idx) >= signal_stride_u64_) {
+        throw std::out_of_range(
+            "expert_moves rows exceed per-rank-pair signal buffer stride");
+      }
+
+      const uint64_t nbytes = static_cast<uint64_t>(row[kMoveNbytes]);
+      const uint64_t expected_tiles = CeilDivU64(nbytes, tile_bytes);
+      if (expected_tiles == 0) {
+        throw std::invalid_argument("remote move nbytes is zero");
+      }
+
+      const size_t slot =
+          (static_cast<size_t>(src_rank) * static_cast<size_t>(world_size_) +
+           static_cast<size_t>(dst_rank)) *
+              static_cast<size_t>(signal_stride_u64_) +
+          static_cast<size_t>(move_idx);
+      if (slot >= signal_targets_.size()) {
+        throw std::out_of_range("signal target slot out of range");
+      }
+      if (signal_targets_[slot] >
+          std::numeric_limits<uint64_t>::max() - expected_tiles) {
+        throw std::overflow_error("NVSHMEM signal target counter overflow");
+      }
+      signal_targets_[slot] += expected_tiles;
+      if (signal_targets_[slot] >
+          static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        throw std::overflow_error("NVSHMEM signal target exceeds int64 range");
+      }
+      row[kMoveReserved0] = static_cast<int64_t>(signal_targets_[slot]);
+    }
   }
 
   uint64_t RegisterBuffer(
@@ -1340,6 +1407,7 @@ class ExpertEpBuffer final : public Buffer {
   uint64_t* signal_base_ = nullptr;
   size_t signal_capacity_u64_ = 0;
   uint64_t signal_stride_u64_ = 0;
+  std::vector<uint64_t> signal_targets_;
   bool owns_signal_buffer_ = false;
   torch::Tensor send_buffer_;
   size_t send_buffer_capacity_bytes_ = 0;

@@ -34,20 +34,6 @@ void LaunchTmpWaitKernel(
     int64_t stride,
     uint64_t* signal_base,
     uint64_t signal_stride_u64,
-    uint64_t signal_epoch,
-    int rank,
-    int world_size,
-    int num_sms,
-    int debug_move_limit,
-    cudaStream_t stream);
-
-void LaunchTmpSignalKernel(
-    const int64_t* expert_moves,
-    int64_t num_moves,
-    int64_t stride,
-    uint64_t* signal_base,
-    uint64_t signal_stride_u64,
-    uint64_t signal_epoch,
     int rank,
     int world_size,
     int num_sms,

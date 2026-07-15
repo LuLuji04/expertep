@@ -153,11 +153,11 @@ def backend_needs_nccl(backend: str) -> bool:
 
 NCCL_SEND_RECV_KERNEL = "ncclDevKernel_SendRecv"
 BACKEND_KERNEL_FILTERS = {
-    "auto": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
-    "nvshmem": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
-    "nvshmem_tmp": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
-    "intranode": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
-    "intranode_tmp": ("TmpPostKernel", "TmpSignalKernel", "TmpWaitKernel"),
+    "auto": ("TmpPostKernelRemoteTiles", "TmpWaitKernel"),
+    "nvshmem": ("TmpPostKernelRemoteTiles", "TmpWaitKernel"),
+    "nvshmem_tmp": ("TmpPostKernelRemoteTiles", "TmpWaitKernel"),
+    "intranode": ("TmpPostKernelRemoteTiles", "TmpWaitKernel"),
+    "intranode_tmp": ("TmpPostKernelRemoteTiles", "TmpWaitKernel"),
     "nccl": (NCCL_SEND_RECV_KERNEL,),
     "tent": ("tent", "mooncake"),
     "mooncake": ("tent", "mooncake"),

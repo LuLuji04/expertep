@@ -122,7 +122,6 @@ void EnqueueWaitKernel(
     const torch::Tensor& expert_moves,
     uint64_t* signal_base,
     uint64_t signal_stride_u64,
-    uint64_t signal_epoch,
     int rank,
     int world_size,
     int num_sms,
@@ -141,7 +140,6 @@ void EnqueueWaitKernel(
   EXPERTEP_DLOG(
       rank,
       "nvshmem wait enqueue moves=" << expert_moves.size(0)
-                                    << " epoch=" << signal_epoch
                                     << " signal_stride=" << signal_stride_u64);
   LaunchTmpWaitKernel(
       expert_moves.data_ptr<int64_t>(),
@@ -149,46 +147,12 @@ void EnqueueWaitKernel(
       expert_moves.stride(0),
       signal_base,
       signal_stride_u64,
-      signal_epoch,
       rank,
       world_size,
       num_sms,
       DebugMoveLimit(rank),
       stream);
   CheckCuda(cudaGetLastError(), "LaunchTmpWaitKernel");
-}
-
-void EnqueueSignalKernel(
-    const torch::Tensor& expert_moves,
-    uint64_t* signal_base,
-    uint64_t signal_stride_u64,
-    uint64_t signal_epoch,
-    int rank,
-    int world_size,
-    int num_sms,
-    cudaStream_t stream) {
-  if (signal_base == nullptr || signal_stride_u64 == 0) {
-    throw std::runtime_error("signal buffer is not initialized");
-  }
-  EXPERTEP_DLOG(
-      rank,
-      "nvshmem signal enqueue moves=" << expert_moves.size(0)
-                                      << " epoch=" << signal_epoch
-                                      << " signal_stride="
-                                      << signal_stride_u64);
-  LaunchTmpSignalKernel(
-      expert_moves.data_ptr<int64_t>(),
-      expert_moves.size(0),
-      expert_moves.stride(0),
-      signal_base,
-      signal_stride_u64,
-      signal_epoch,
-      rank,
-      world_size,
-      num_sms,
-      DebugMoveLimit(rank),
-      stream);
-  CheckCuda(cudaGetLastError(), "LaunchTmpSignalKernel");
 }
 
 void EnqueueSendBufferCopies(
@@ -394,20 +358,10 @@ EventHandle Rebalance(
 
   if (wait_for_remote) {
     nvshmemx_quiet_on_stream(stream);
-    EnqueueSignalKernel(
-        expert_moves,
-        signal_base,
-        signal_stride_u64,
-        signal_epoch,
-        rank,
-        world_size,
-        num_sms,
-        stream);
     EnqueueWaitKernel(
         expert_moves,
         signal_base,
         signal_stride_u64,
-        signal_epoch,
         rank,
         world_size,
         num_sms,
@@ -463,20 +417,10 @@ EventHandle Accept(
   if (previous_event != nullptr && previous_event->HasExpertMoves()) {
     const torch::Tensor& expert_moves = previous_event->ExpertMoves();
     retained_tensors.push_back(expert_moves);
-    EnqueueSignalKernel(
-        expert_moves,
-        signal_base,
-        signal_stride_u64,
-        previous_event->SignalEpoch(),
-        rank,
-        world_size,
-        num_sms,
-        stream);
     EnqueueWaitKernel(
         expert_moves,
         signal_base,
         signal_stride_u64,
-        previous_event->SignalEpoch(),
         rank,
         world_size,
         num_sms,
